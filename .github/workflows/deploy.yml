@@ -16,9 +16,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -41,5 +41,9 @@ jobs:
           action: upload
           app_location: dist
           output_location: ''
+          # There is no backend, and never will be — an empty api_location is
+          # how that is declared. `skip_api_build` looks like it would do the
+          # same thing but is not an input this action accepts, so it was
+          # silently ignored and produced a warning on every deploy.
+          api_location: ''
           skip_app_build: true
-          skip_api_build: true
