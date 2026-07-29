@@ -139,11 +139,14 @@ export const useSession = create<SessionState>((set, get) => ({
     controller = new AbortController();
     const signal = controller.signal;
 
+    void get().sink?.dispose();
+
     set({
       phase: 'decoding',
       failure: null,
       decodeProgress: 0,
       stems: [],
+      sink: null,
       progress: null,
       load: null,
       elapsedMs: null,
@@ -190,7 +193,19 @@ export const useSession = create<SessionState>((set, get) => ({
     controller = new AbortController();
     const signal = controller.signal;
 
-    set({ phase: 'loading', failure: null, progress: null, stems: [], fallbackNotice: null });
+    // The previous run's sink owns an OPFS directory of streamed float data —
+    // hundreds of megabytes for a long track, and durable across reloads.
+    // Dropping the reference does not delete it.
+    void get().sink?.dispose();
+
+    set({
+      phase: 'loading',
+      failure: null,
+      progress: null,
+      stems: [],
+      sink: null,
+      fallbackNotice: null,
+    });
 
     try {
       // A pipeline built for different settings has the wrong weights on the

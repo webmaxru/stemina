@@ -177,7 +177,14 @@ export async function pipeline(
   });
 
   let ready: EngineResponse;
+  const cancelLoad = (): void => {
+    void engine.request({ kind: 'cancel' }).catch(() => undefined);
+  };
+
   try {
+    options.signal?.throwIfAborted();
+    options.signal?.addEventListener('abort', cancelLoad, { once: true });
+
     ready = await engine.request({
       kind: 'init',
       contract,
@@ -192,6 +199,8 @@ export async function pipeline(
     forwardDsp.terminate();
     inverseDsp.terminate();
     throw error;
+  } finally {
+    options.signal?.removeEventListener('abort', cancelLoad);
   }
 
   if (ready.kind !== 'init') {

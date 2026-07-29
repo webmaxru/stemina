@@ -83,7 +83,22 @@ export interface EngineDisposeRequest {
   readonly kind: 'dispose';
 }
 
-export type EngineRequest = EngineInitRequest | EngineRunRequest | EngineDisposeRequest;
+/**
+ * Abort an in-flight `init`.
+ *
+ * An `AbortSignal` cannot cross a `postMessage` boundary, so cancellation
+ * travels as its own message. It is answered immediately; the `init` request
+ * it interrupts rejects separately with an `AbortError`.
+ */
+export interface EngineCancelRequest {
+  readonly kind: 'cancel';
+}
+
+export type EngineRequest =
+  | EngineInitRequest
+  | EngineRunRequest
+  | EngineDisposeRequest
+  | EngineCancelRequest;
 
 export interface EngineInitResponse {
   readonly kind: 'init';
@@ -104,7 +119,15 @@ export interface EngineDisposeResponse {
   readonly kind: 'dispose';
 }
 
-export type EngineResponse = EngineInitResponse | EngineRunResponse | EngineDisposeResponse;
+export interface EngineCancelResponse {
+  readonly kind: 'cancel';
+}
+
+export type EngineResponse =
+  | EngineInitResponse
+  | EngineRunResponse
+  | EngineDisposeResponse
+  | EngineCancelResponse;
 
 /** Unsolicited progress and diagnostics from the engine worker. */
 export type EngineEvent =

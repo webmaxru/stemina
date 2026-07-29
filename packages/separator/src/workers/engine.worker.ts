@@ -16,38 +16,58 @@ import { emitWorkerEvent, serveWorker, type ServeResult } from './rpc';
 
 let session: SeparationSession | null = null;
 
+/**
+ * Cancels the download and compile that `init` is currently doing.
+ *
+ * Held at module scope because the `cancel` message arrives as a separate
+ * request while `init` is still awaiting — the two handlers only meet here.
+ */
+let loading: AbortController | null = null;
+
 async function init(request: Extract<EngineRequest, { kind: 'init' }>): Promise<ServeResult<EngineResponse>> {
   await releaseSession();
 
   const env = configureOrtEnvironment(request.capability);
+  const controller = new AbortController();
+  loading = controller;
 
-  emitWorkerEvent<EngineEvent>({ kind: 'stage', stage: 'downloading' });
+  try {
+    emitWorkerEvent<EngineEvent>({ kind: 'stage', stage: 'downloading' });
 
-  const onProgress = (progress: DownloadProgress): void =>
-    emitWorkerEvent<EngineEvent>({ kind: 'download', progress });
+    const onProgress = (progress: DownloadProgress): void =>
+      emitWorkerEvent<EngineEvent>({ kind: 'download', progress });
 
-  const weights = await loadModelWeights(
-    request.contract,
-    request.dtype,
-    request.forceRefresh ? { onProgress, forceRefresh: true } : { onProgress },
-  );
+    const weights = await loadModelWeights(request.contract, request.dtype, {
+      onProgress,
+      signal: controller.signal,
+      ...(request.forceRefresh ? { forceRefresh: true } : {}),
+    });
 
-  emitWorkerEvent<EngineEvent>({ kind: 'stage', stage: 'compiling' });
+    // Compiling shaders cannot be interrupted, so the cancel is honoured at
+    // the last point before it starts rather than being silently ignored.
+    if (controller.signal.aborted) {
+      throw new DOMException('Loading was cancelled.', 'AbortError');
+    }
 
-  session = await createSession(weights, request.contract, {
-    device: request.device,
-    numThreads: env.numThreads,
-    onFallback: (event) => emitWorkerEvent<EngineEvent>({ kind: 'fallback', event }),
-  });
+    emitWorkerEvent<EngineEvent>({ kind: 'stage', stage: 'compiling' });
 
-  return {
-    payload: {
-      kind: 'init',
-      device: session.device,
-      ortVersion: ortVersion(),
+    session = await createSession(weights, request.contract, {
+      device: request.device,
       numThreads: env.numThreads,
-    },
-  };
+      onFallback: (event) => emitWorkerEvent<EngineEvent>({ kind: 'fallback', event }),
+    });
+
+    return {
+      payload: {
+        kind: 'init',
+        device: session.device,
+        ortVersion: ortVersion(),
+        numThreads: env.numThreads,
+      },
+    };
+  } finally {
+    if (loading === controller) loading = null;
+  }
 }
 
 async function run(request: Extract<EngineRequest, { kind: 'run' }>): Promise<ServeResult<EngineResponse>> {
@@ -99,7 +119,11 @@ serveWorker<EngineRequest, EngineResponse>(async (request) => {
       return init(request);
     case 'run':
       return run(request);
+    case 'cancel':
+      loading?.abort();
+      return { payload: { kind: 'cancel' } };
     case 'dispose':
+      loading?.abort();
       await releaseSession();
       return { payload: { kind: 'dispose' } };
   }

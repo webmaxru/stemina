@@ -86,22 +86,28 @@ export function ExportPanel({ stems }: ExportPanelProps) {
 
   const exportAll = async (): Promise<void> => {
     setError(null);
+    const steps = stems.length + 1;
     try {
-      const entries: { name: string; data: Uint8Array }[] = [];
-      for (let i = 0; i < stems.length; i++) {
-        const stem = stems[i];
-        const label = describeStem(stem.id).label;
-        const blob = await encodeOne(stem, (fraction) =>
-          setJob({ what: label, fraction: (i + fraction) / (stems.length + 1) }),
-        );
-        entries.push({
-          name: stemFileName(trackName, stem.id, format),
-          data: new Uint8Array(await blob.arrayBuffer()),
-        });
+      // A generator, not an array: each stem is encoded only when the archive
+      // is ready for it and is released before the next one starts. Building
+      // the whole list first peaks at gigabytes on a long track.
+      async function* encoded(): AsyncGenerator<{ name: string; data: Uint8Array }> {
+        for (let i = 0; i < stems.length; i++) {
+          const stem = stems[i];
+          const label = describeStem(stem.id).label;
+          const blob = await encodeOne(stem, (fraction) =>
+            setJob({ what: label, fraction: (i + fraction) / steps }),
+          );
+          yield {
+            name: stemFileName(trackName, stem.id, format),
+            data: new Uint8Array(await blob.arrayBuffer()),
+          };
+        }
       }
 
-      setJob({ what: 'archive', fraction: stems.length / (stems.length + 1) });
-      const zip = await createZip(entries);
+      const zip = await createZip(encoded(), {
+        onProgress: (count) => setJob({ what: 'archive', fraction: count / steps }),
+      });
       download(zip, zipFileName(trackName));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The export failed.');

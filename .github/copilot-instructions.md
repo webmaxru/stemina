@@ -131,3 +131,55 @@ survive even though the library does not.
 - Background sub-agents returned empty output twice. Do the work directly.
 - There is no email tool. The report for `salnikov@gmail.com` is written to the
   session folder instead.
+
+### Bugs that only show up across chunk boundaries
+
+Three of the five findings from the design review were in code that is correct
+when it runs once and wrong when it runs repeatedly. Worth checking for
+directly, because none of them fail a typecheck and none of them fail a
+single-buffer test:
+
+- **Resampling** used to reset its read phase for every decoded buffer, putting
+  a step into the signal at every boundary and losing a fraction of a sample of
+  length each time. `src/audio/resample.ts` now carries the global position and
+  the previous buffer's last sample. `tests/unit/resample.test.ts` asserts the
+  property that matters: the output must not depend on how the input was
+  divided up. Note that a ramp test needs a *relative* tolerance — float32
+  carries ~7 digits, and differencing neighbouring values of a large ramp
+  measures quantisation rather than the resampler.
+- **ZIP export** buffered every entry in memory: ~7.6 GB for 30 minutes of six
+  stems as WAV. `createZip` now takes an `AsyncIterable<ZipEntry>` and flushes
+  to `Blob`s every 8 MB, so each stem is encoded only when the archive is ready
+  for it. `onProgress` reports entries written, not a fraction.
+- **OPFS session directories** leaked, one per run, because `createSink` mints
+  `run-<timestamp>` and nothing disposed the previous sink. `sessionStore`
+  disposes it in both `selectFile` and `start`.
+
+### Cancelling work that lives in a worker
+
+An `AbortSignal` cannot be structured-cloned, so a signal held on the main
+thread cannot reach the code doing the work. `PipelineOptions.signal` was
+declared and then silently dropped, which meant cancel did nothing at all
+during a 700 MB download.
+
+The fix is a `cancel` message in the engine protocol: the worker holds an
+`AbortController` for the in-flight `init` and aborts it on request. This works
+because `serveWorker` does not serialise handlers — each `onmessage` runs
+independently, so `cancel` is processed while `init` is still awaiting. Shader
+compilation cannot be interrupted, so the signal is also checked once more
+immediately before `createSession`.
+
+The download layer already honoured a signal and already kept the partial file
+via `OpfsWriter.abandon()`, which is exactly what the next resume reads.
+
+### Resuming a ranged download safely
+
+`Range: bytes=<n>-` against a mutable URL such as HF's `resolve/main` can splice
+a stale prefix onto a fresh suffix. Resume now requires a stored validator
+(`If-Range` with the ETag or Last-Modified) and restarts from zero without one.
+
+### Bundle size
+
+`dist/` was 124 MB before anyone looked. The cause was copying every ONNX
+Runtime variant into the output; see the packaging note above. It is 31 MB now,
+of which 27 MB is the one runtime binary that is actually loaded.

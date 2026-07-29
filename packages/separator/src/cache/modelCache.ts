@@ -146,9 +146,14 @@ export async function loadModelWeights(
   if (bytesOnDisk > variant.byteLength) bytesOnDisk = 0;
 
   const meta = await readJson<CacheMeta>(CACHE_DIR, metaFileName(variant));
-  // A prefix is only resumable if it came from the same URL; otherwise start
-  // over rather than risk splicing two different files together.
-  const resumeFrom = bytesOnDisk > 0 && meta?.url === variant.url ? bytesOnDisk : 0;
+  // A prefix is only resumable if it came from the same URL *and* the server
+  // gave us something to validate it against. Without a validator the origin
+  // would honour a bare Range against whatever the file is now, splicing a
+  // stale prefix onto a fresh suffix — which passes the size check and only
+  // surfaces later as an opaque graph-parse failure.
+  const validator = meta?.etag ?? meta?.lastModified;
+  const resumable = bytesOnDisk > 0 && meta?.url === variant.url && Boolean(validator);
+  const resumeFrom = resumable ? bytesOnDisk : 0;
 
   await streamToCache(variant, handle, resumeFrom, meta, signal, onProgress);
   return readEntireFile(handle);
@@ -164,7 +169,9 @@ async function readEntireFile(handle: FileSystemFileHandle): Promise<Uint8Array>
  *
  * `If-Range` is the important part: if the origin's copy has changed since the
  * partial download began, the server answers 200 with the whole file instead
- * of 206, and the writer restarts at zero automatically.
+ * of 206, and the writer restarts at zero automatically. A resume is therefore
+ * only ever attempted when a validator exists — the caller enforces that, and
+ * this asserts it rather than quietly sending a bare `Range`.
  */
 function buildRequestInit(
   resumeFrom: number,
@@ -178,11 +185,9 @@ function buildRequestInit(
   };
   if (signal) init.signal = signal;
 
-  if (resumeFrom > 0) {
-    const headers: Record<string, string> = { Range: `bytes=${resumeFrom}-` };
-    const validator = meta?.etag ?? meta?.lastModified;
-    if (validator) headers['If-Range'] = validator;
-    init.headers = headers;
+  const validator = meta?.etag ?? meta?.lastModified;
+  if (resumeFrom > 0 && validator) {
+    init.headers = { Range: `bytes=${resumeFrom}-`, 'If-Range': validator };
   }
 
   return init;

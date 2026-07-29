@@ -5,6 +5,12 @@ import {
   Input,
   type InputAudioTrack,
 } from 'mediabunny';
+import {
+  createResampleState,
+  flushResample,
+  resampleInto,
+  type ResampleState,
+} from './resample';
 
 /**
  * Getting a file ready for the model.
@@ -126,6 +132,7 @@ async function collect(
   const sink = new AudioBufferSink(track);
   let written = 0;
   let lastReport = 0;
+  const resampleState: ResampleState = createResampleState();
 
   for await (const wrapped of sink.buffers()) {
     if (signal?.aborted) throw new DOMException('Decoding was cancelled.', 'AbortError');
@@ -144,7 +151,7 @@ async function collect(
       right.set(srcRight.subarray(0, room), written);
       written += room;
     } else {
-      written = resampleInto(srcLeft, srcRight, left, right, written, ratio, capacity);
+      written = resampleInto(srcLeft, srcRight, left, right, written, ratio, capacity, resampleState);
     }
 
     if (onProgress) {
@@ -154,6 +161,10 @@ async function collect(
         onProgress(Math.min(1, written / TARGET_SAMPLE_RATE / duration));
       }
     }
+  }
+
+  if (ratio !== 1) {
+    written = flushResample(left, right, written, ratio, capacity, resampleState);
   }
 
   onProgress?.(1);
@@ -172,38 +183,4 @@ async function collect(
     sourceChannels,
     resampled: ratio !== 1,
   };
-}
-
-/**
- * Linear resampling into the output buffers.
- *
- * Linear interpolation is enough here: the separation model is far more
- * tolerant of resampling artefacts than of a wrong sample rate, and almost
- * every file people bring is already 44.1 kHz, in which case this is skipped
- * entirely. Anything more elaborate would cost decode time nobody notices the
- * benefit of.
- */
-function resampleInto(
-  srcLeft: Float32Array,
-  srcRight: Float32Array,
-  left: Float32Array,
-  right: Float32Array,
-  written: number,
-  ratio: number,
-  capacity: number,
-): number {
-  const inFrames = srcLeft.length;
-  const outFrames = Math.min(Math.floor(inFrames * ratio), capacity - written);
-
-  for (let i = 0; i < outFrames; i++) {
-    const position = i / ratio;
-    const index = Math.floor(position);
-    const frac = position - index;
-    const next = Math.min(index + 1, inFrames - 1);
-
-    left[written + i] = srcLeft[index] * (1 - frac) + srcLeft[next] * frac;
-    right[written + i] = srcRight[index] * (1 - frac) + srcRight[next] * frac;
-  }
-
-  return written + Math.max(0, outFrames);
 }
