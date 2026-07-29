@@ -63,7 +63,11 @@ export default tseslint.config(
   },
 
   {
-    files: ['*.config.{ts,js}', 'scripts/**/*.{ts,js}'],
+    files: ['*.config.{ts,js}', 'scripts/**/*.{ts,js,mjs}'],
     languageOptions: { globals: globals.node },
+    rules: {
+      // Build scripts report to a terminal; that is their whole output.
+      'no-console': 'off',
+    },
   },
 );

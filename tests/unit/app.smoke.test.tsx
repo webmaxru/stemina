@@ -233,3 +233,62 @@ describe('App', () => {
     expect(html).toContain('Start again');
   });
 });
+
+describe('accessibility', () => {
+  it('gives every screen exactly one first-level heading', async () => {
+    await render();
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
+
+    await act(async () => {
+      useSession.setState({ phase: 'configuring', ...decodedTrack() });
+    });
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
+  });
+
+  it('keeps the hidden file input out of the tab order', async () => {
+    await render();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    // The visible drop zone is the control; a second invisible stop that looks
+    // like it does nothing is worse than no stop at all.
+    expect(input?.tabIndex).toBe(-1);
+    expect(input?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('makes the drop zone reachable by keyboard', async () => {
+    await render();
+    const zone = Array.from(document.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Drop a track here'),
+    );
+    expect(zone).toBeDefined();
+    expect(zone?.tagName).toBe('BUTTON');
+  });
+
+  it('announces a failure to assistive technology', async () => {
+    useSession.setState({
+      phase: 'failed',
+      failure: { message: 'Out of memory.', hint: 'Close other tabs.' },
+    });
+    await render();
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('names every canvas it draws', async () => {
+    const { sink, stems } = await separated();
+    useSession.setState({
+      phase: 'complete',
+      ...decodedTrack(),
+      stems,
+      sink,
+      resultDevice: 'webgpu',
+      elapsedMs: 74_000,
+    });
+    await render();
+    const canvases = Array.from(document.querySelectorAll('canvas'));
+    expect(canvases.length).toBeGreaterThan(0);
+    for (const canvas of canvases) {
+      const named =
+        canvas.getAttribute('aria-label') ?? canvas.getAttribute('aria-hidden') ?? canvas.textContent;
+      expect(named, `canvas ${canvas.className} has no accessible name`).toBeTruthy();
+    }
+  });
+});

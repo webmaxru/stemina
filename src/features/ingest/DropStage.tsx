@@ -81,6 +81,11 @@ export function DropStage() {
               type="file"
               accept={ACCEPT}
               className="visually-hidden"
+              // The drop zone above is the real control. Leaving this focusable
+              // gives keyboard users a second, invisible tab stop that appears
+              // to do nothing.
+              tabIndex={-1}
+              aria-hidden="true"
               onChange={(event) => {
                 accept(event.target.files);
                 event.target.value = '';

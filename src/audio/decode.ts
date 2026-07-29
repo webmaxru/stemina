@@ -47,6 +47,22 @@ export class DecodeError extends Error {
   }
 }
 
+/**
+ * The longest track worth attempting.
+ *
+ * Not a licensing or product limit — just the point past which the arithmetic
+ * stops working. Thirty minutes of 44.1 kHz stereo float is 635 MB of input,
+ * before the model, the spectrograms or the stems.
+ */
+const MAX_DURATION_SECONDS = 30 * 60;
+
+function formatDuration(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  return minutes >= 60
+    ? `${(minutes / 60).toFixed(1)} hours`
+    : `${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
 /** Decode any supported container into 44.1 kHz stereo float. */
 export async function decodeAudioFile(file: File, options: DecodeOptions = {}): Promise<DecodedAudio> {
   const { signal, onProgress } = options;
@@ -74,6 +90,16 @@ export async function decodeAudioFile(file: File, options: DecodeOptions = {}): 
     const duration = await track.computeDuration();
     if (duration <= 0) {
       throw new DecodeError(`${file.name} appears to be empty.`, 'Pick a file with audio in it.');
+    }
+    if (duration > MAX_DURATION_SECONDS) {
+      // 44.1 kHz stereo float is 353 kB per second for the input alone, and
+      // six stems multiply that. Past this point a tab reliably runs out of
+      // memory partway through, which is a far worse experience than being
+      // told up front.
+      throw new DecodeError(
+        `${file.name} is ${formatDuration(duration)} long, past the ${formatDuration(MAX_DURATION_SECONDS)} a browser tab can hold.`,
+        'Split it into shorter sections and separate them one at a time.',
+      );
     }
 
     return await collect(track, duration, signal, onProgress);
