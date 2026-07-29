@@ -654,3 +654,32 @@ describe('the diagnostics record', () => {
     expect(text).toContain('ort=1.27.0');
   });
 });
+
+describe('the escape hatch', () => {
+  it('keeps the reason for the retry visible into the run it explains', async () => {
+    useSession.setState({ phase: 'configuring', ...decodedTrack() });
+
+    // Not awaited, and deliberately not stubbed: `start` clears the notice as
+    // part of resetting for a new run, and that reset is exactly what this
+    // guards. Everything up to `start`'s first await runs synchronously, so
+    // the state is settled by the time control comes back here. The run itself
+    // then fails in jsdom, which is fine — it is not what is under test.
+    void useSession
+      .getState()
+      .retryOn('wasm')
+      .catch(() => undefined);
+
+    expect(useSession.getState().settings.device).toBe('wasm');
+    expect(useSession.getState().phase).toBe('loading');
+    expect(useSession.getState().fallbackNotice).toContain('Retrying on WebAssembly');
+  });
+
+  it('shows that reason on the run screen', async () => {
+    useSession.setState({
+      ...stalledLoad(5000, 500),
+      fallbackNotice: 'Retrying on WebAssembly. It is slower than the GPU.',
+    });
+    const html = await render();
+    expect(html).toContain('Retrying on WebAssembly');
+  });
+});

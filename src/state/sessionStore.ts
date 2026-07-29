@@ -119,6 +119,16 @@ let activeDebug = false;
 let controller: AbortController | null = null;
 
 /**
+ * A notice that must survive into the run it explains.
+ *
+ * `start` clears `fallbackNotice`, because a new run should not inherit the
+ * last one's excuses. But a run started *by* `retryOn` exists only because of
+ * one, so that message is carried across the reset rather than set before it
+ * and immediately wiped.
+ */
+let carriedNotice: string | null = null;
+
+/**
  * Let go of a sink without destroying a finished result.
  *
  * A completed run's stems are the whole point of the archive, and they cost
@@ -287,7 +297,10 @@ export const useSession = create<SessionState>((set, get) => ({
 
   async start() {
     const { audio, settings } = get();
-    if (!audio) return;
+    if (!audio) {
+      carriedNotice = null;
+      return;
+    }
 
     controller?.abort();
     const runController = new AbortController();
@@ -307,8 +320,9 @@ export const useSession = create<SessionState>((set, get) => ({
       progress: null,
       stems: [],
       sink: null,
-      fallbackNotice: null,
+      fallbackNotice: carriedNotice,
     });
+    carriedNotice = null;
 
     const debug = useDiagnostics.getState().debug;
     useDiagnostics.getState().note('info', 'Run requested', {
@@ -431,13 +445,15 @@ export const useSession = create<SessionState>((set, get) => ({
     activeDevice = null;
     if (stale) void stale.dispose().catch(() => undefined);
 
+    carriedNotice =
+      device === 'wasm'
+        ? 'Retrying on WebAssembly. It is slower than the GPU, but it does not depend on shader compilation.'
+        : `Retrying on ${device}.`;
+
     set({
       settings: { ...get().settings, device },
       load: null,
-      fallbackNotice:
-        device === 'wasm'
-          ? 'Retrying on WebAssembly. It is slower than the GPU, but it does not depend on shader compilation.'
-          : `Retrying on ${device}.`,
+      fallbackNotice: carriedNotice,
     });
 
     await get().start();
