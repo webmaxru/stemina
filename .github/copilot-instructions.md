@@ -259,3 +259,22 @@ Faking OPFS in tests is worth it — `archive.test.ts` does — but note that
 `FileSystemWritableFileStream.write` accepts **strings** as well as buffers, and
 `writeJson` relies on that. A fake that only handles `Uint8Array` writes an
 empty file and every restore silently returns `null`.
+
+### The repo is private; the site is not
+
+`webmaxru/stemina` is private as of 2026-07-29. Static Web Apps serves the built
+artefact, not the repository, so the live site stays publicly reachable — but two
+things change:
+
+- **Actions minutes are now metered.** Public repos get unlimited; private ones
+  draw on the account's 2,000 free minutes a month. A push costs roughly two and
+  a half minutes across `Verify` and `Deploy`, so the free allowance is a few
+  hundred pushes. Worth knowing before adding a matrix build.
+- **Don't add links to the repo from the app.** Nothing in `src/` or the docs
+  references the repo URL today, and it should stay that way, or visitors get a
+  404. Attribution in `NOTICE.md` points at the model and the papers, not here.
+
+`Azure/static-web-apps-deploy@v1` accepts **`skip_app_build`** but there is no
+`skip_api_build`; passing one is silently ignored and annotates every run. The
+way to say "there is no backend" is `api_location: ''`. The action does not fail
+on unknown inputs, so a typo here is invisible unless you read the annotations.
