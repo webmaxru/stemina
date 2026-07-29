@@ -149,6 +149,8 @@ Four decisions worth reading before changing things:
 - [ADR-0004](docs/adr/0004-cross-origin-isolation.md) — cross-origin isolation,
   and what it costs
 - [ADR-0005](docs/adr/0005-no-analytics.md) — why there is no telemetry at all
+- [ADR-0006](docs/adr/0006-opfs-for-model-weights.md) — why the 336 MB model
+  lives in OPFS rather than Cache Storage
 
 Contributor notes, including every gotcha that cost time, are in
 [`.github/copilot-instructions.md`](.github/copilot-instructions.md).
