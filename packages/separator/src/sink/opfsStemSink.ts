@@ -1,6 +1,50 @@
 import type { StemId } from '../contract';
-import { OpfsWriter, removeDirectory, resolveFile } from '../cache/opfs';
+import {
+  OpfsWriter,
+  removeDirectory,
+  resolveFile,
+  writeJson,
+} from '../cache/opfs';
 import { StemStatistics, type StemResult, type StemSink } from './stemSink';
+
+/**
+ * What a finished session records about itself, so a later visit can reopen it.
+ *
+ * Everything here is small and JSON-safe. The peak envelopes are not — they
+ * are float arrays sized by track length — so they live beside it as raw
+ * binary, one file per stem, and are read back by `restore`.
+ */
+export interface SessionManifest {
+  readonly version: 1;
+  readonly sessionId: string;
+  readonly stems: readonly StemId[];
+  readonly lengthSamples: number;
+  readonly sampleRate: number;
+  readonly createdAt: number;
+  /** The file the stems came from, for naming exports and jogging memory. */
+  readonly sourceName: string;
+  readonly summaries: readonly SerialisedSummary[];
+}
+
+interface SerialisedSummary {
+  readonly id: StemId;
+  readonly index: number;
+  readonly peakAmplitude: number;
+  readonly rms: number;
+  readonly silent: boolean;
+}
+
+export const MANIFEST_NAME = 'manifest.json';
+
+/**
+ * Written when a run starts and never removed.
+ *
+ * Its purpose is to date a directory that has no manifest. Without it, sweeping
+ * up after an interrupted run cannot be told apart from deleting a separation
+ * that a second tab is in the middle of writing — the two look identical on
+ * disk, and getting it wrong destroys live output.
+ */
+export const START_MARKER = 'started.json';
 
 /**
  * Streams stems to the origin private file system as they are produced.
@@ -16,19 +60,30 @@ import { StemStatistics, type StemResult, type StemSink } from './stemSink';
  */
 export class OpfsStemSink implements StemSink {
   private readonly directory: readonly string[];
+  private readonly sessionId: string;
+  private readonly sourceName: string;
   private stems: readonly StemId[] = [];
   private writers: OpfsWriter[][] = [];
   private stats: StemStatistics[] = [];
   private lengthSamples = 0;
   private sampleRate = 44100;
   private finished = false;
+  private restored: readonly StemResult[] | null = null;
 
   /**
    * @param sessionId a stable identifier for this job, so a reload can find
    *   the same files and so two tabs never write over one another.
+   * @param sourceName the name of the file being separated, kept in the
+   *   manifest so a restored session can say which track it is.
    */
-  constructor(sessionId: string) {
+  constructor(sessionId: string, sourceName = '') {
     this.directory = ['sessions', sessionId];
+    this.sessionId = sessionId;
+    this.sourceName = sourceName;
+  }
+
+  private peaksName(stem: StemId): string {
+    return `${stem}-peaks.f32`;
   }
 
   private fileName(stemIndex: number, channel: 0 | 1): string {
@@ -44,6 +99,7 @@ export class OpfsStemSink implements StemSink {
     // Start from a clean directory: a half-written previous attempt with the
     // same id would otherwise leave stale audio past the new track's end.
     await removeDirectory(this.directory);
+    await writeJson(this.directory, START_MARKER, { startedAt: Date.now() });
 
     this.writers = [];
     for (let index = 0; index < stems.length; index++) {
@@ -80,6 +136,8 @@ export class OpfsStemSink implements StemSink {
   }
 
   async finish(): Promise<readonly StemResult[]> {
+    if (this.restored) return this.restored;
+
     if (!this.finished) {
       for (const channels of this.writers) {
         for (const writer of channels) await writer.close();
@@ -87,9 +145,75 @@ export class OpfsStemSink implements StemSink {
       this.finished = true;
     }
 
-    return this.stems.map((id, index) =>
+    const results = this.stems.map((id, index) =>
       this.stats[index].summarise(id, index, this.lengthSamples, this.sampleRate),
     );
+
+    // Written last, and only once every stem file is closed. Its presence is
+    // what makes a directory a *finished* session rather than the wreckage of
+    // an interrupted one, so nothing offers to restore a half-written run.
+    await this.persistManifest(results);
+
+    return results;
+  }
+
+  private async persistManifest(results: readonly StemResult[]): Promise<void> {
+    try {
+      for (const result of results) {
+        const handle = await resolveFile(this.directory, this.peaksName(result.id), true);
+        if (!handle) return;
+        const writer = await OpfsWriter.open(handle, 0);
+        const { min, max } = result.peaks;
+        await writer.write(new Uint8Array(min.buffer, min.byteOffset, min.byteLength));
+        await writer.write(new Uint8Array(max.buffer, max.byteOffset, max.byteLength));
+        await writer.close();
+      }
+
+      await writeJson(this.directory, MANIFEST_NAME, {
+        version: 1,
+        sessionId: this.sessionId,
+        stems: this.stems,
+        lengthSamples: this.lengthSamples,
+        sampleRate: this.sampleRate,
+        createdAt: Date.now(),
+        sourceName: this.sourceName,
+        summaries: results.map((result) => ({
+          id: result.id,
+          index: result.index,
+          peakAmplitude: result.peakAmplitude,
+          rms: result.rms,
+          silent: result.silent,
+        })),
+      } satisfies SessionManifest);
+    } catch {
+      // Persistence is a convenience on top of a completed separation. If the
+      // quota is exhausted or the directory vanishes, the stems the caller is
+      // holding are still perfectly good; only the reload shortcut is lost.
+    }
+  }
+
+  /**
+   * Reopen a finished session from its manifest.
+   *
+   * The returned sink can `read` and `dispose` but not `begin` or `write` —
+   * the separation it describes already happened.
+   */
+  static restore(manifest: SessionManifest): OpfsStemSink {
+    const sink = new OpfsStemSink(manifest.sessionId, manifest.sourceName);
+    sink.stems = manifest.stems;
+    sink.lengthSamples = manifest.lengthSamples;
+    sink.sampleRate = manifest.sampleRate;
+    sink.finished = true;
+    return sink;
+  }
+
+  /** Attach peak envelopes read back from disk, completing the restore. */
+  applyRestoredResults(results: readonly StemResult[]): void {
+    this.restored = results;
+  }
+
+  get id(): string {
+    return this.sessionId;
   }
 
   async read(stemIndex: number, channel: 0 | 1): Promise<Float32Array> {

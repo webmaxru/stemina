@@ -216,3 +216,46 @@ reader slices instead.
 
 The middle link, `spec_*` → graph → `out_spec_*`, still needs the weights and
 is the one piece of the chain that remains unverified.
+
+### Session restore lives in three places, and OPFS has no timestamps
+
+Finished separations are already on disk — `OpfsStemSink` streams them there
+while they are being made — so restoring one is bookkeeping, not re-computation.
+Three pieces have to agree:
+
+- `sink/opfsStemSink.ts` writes `manifest.json` and `<stem>-peaks.f32` in
+  `finish()`, **after** every stem file is closed. The manifest's presence is
+  the definition of "finished": a directory without one is an interrupted run
+  and must never be offered for restore, because its audio is truncated.
+- `sink/archive.ts` is the only module that reads them back.
+- `state/sessionStore.ts` decides when a sink is safe to delete.
+
+Traps, all of which cost time here:
+
+- **`OpfsStemSink.dispose()` deletes the directory.** The store used to call it
+  unconditionally when a new file was picked, which would have deleted the
+  result the archive exists to keep. `discardIfUnfinished()` now checks
+  `phase !== 'complete'` first. An interrupted run still goes immediately.
+- **Peak envelopes are `Float32Array`s and are not JSON.** They go into a
+  separate binary file per stem, `min` then `max` concatenated. Reading those
+  two halves back the wrong way round yields a plausible-looking waveform that
+  is silently inverted — `archive.test.ts` asserts `min[i] <= max[i]` on real
+  sine content specifically to catch it, and that assertion has been verified
+  to fail when the halves are swapped.
+- **OPFS exposes no modification time**, so an in-flight run in a second tab
+  and the debris of a crashed one are indistinguishable. `begin()` therefore
+  writes `started.json` with a timestamp, and `pruneSavedSessions()` only
+  deletes an unfinished directory once that timestamp is over six hours old.
+  Without this, opening a second tab deletes the first tab's output mid-write.
+- **The sink is now used for every run, not just long ones.** The old
+  five-minute `MEMORY_SINK_SAMPLE_LIMIT` meant most songs never persisted,
+  which made restore feel random. `createSink()` picks OPFS whenever it is
+  available; memory is only the fallback.
+- `StemResult.index` is positional within the sink's stem array, not within
+  `contract.stems`. Restore must preserve `manifest.stems` order or `read()`
+  will return the wrong stem.
+
+Faking OPFS in tests is worth it — `archive.test.ts` does — but note that
+`FileSystemWritableFileStream.write` accepts **strings** as well as buffers, and
+`writeJson` relies on that. A fake that only handles `Uint8Array` writes an
+empty file and every restore silently returns `null`.

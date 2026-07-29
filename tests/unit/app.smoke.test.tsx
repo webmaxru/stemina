@@ -90,6 +90,7 @@ afterEach(async () => {
     elapsedMs: null,
     failure: null,
     fallbackNotice: null,
+    savedSessions: [],
   });
 });
 
@@ -231,6 +232,59 @@ describe('App', () => {
     expect(html).toContain('That file has no audio track.');
     expect(html).toContain('Try an MP3, WAV or FLAC.');
     expect(html).toContain('Start again');
+  });
+});
+
+describe('saved sessions', () => {
+  const SAVED = {
+    id: 'run-x',
+    sourceName: 'nightshift.mp3',
+    createdAt: Date.now() - 90_000,
+    lengthSamples: SAMPLE_RATE * 214,
+    sampleRate: SAMPLE_RATE,
+    durationSeconds: 214,
+    stemCount: 6,
+    byteLength: 214 * SAMPLE_RATE * 48,
+  };
+
+  it('says nothing at all when there is nothing saved', async () => {
+    const html = await render();
+    expect(html).not.toContain('Still on this device');
+  });
+
+  it('offers a finished run back, with enough detail to recognise it', async () => {
+    await render();
+    await act(async () => {
+      useSession.setState({ savedSessions: [SAVED] });
+    });
+
+    const html = document.body.innerHTML;
+    expect(html).toContain('Still on this device');
+    expect(html).toContain('nightshift.mp3');
+    expect(html).toContain('3:34');
+    expect(html).toContain('6 stems');
+  });
+
+  it('restores into the studio when one is picked', async () => {
+    const { sink, stems } = await separated();
+    await render();
+    await act(async () => {
+      useSession.setState({ savedSessions: [SAVED] });
+    });
+
+    const open = [...document.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('nightshift.mp3'),
+    );
+    expect(open).toBeDefined();
+
+    // `restoreSession` reads OPFS, which jsdom does not have, so the effect of
+    // picking one is simulated: what is under test here is that the studio
+    // takes over the screen once a restored result lands in the store.
+    await act(async () => {
+      useSession.setState({ phase: 'complete', ...decodedTrack(), stems, sink });
+    });
+    expect(document.body.innerHTML).toContain('Bass');
+    expect(document.body.innerHTML).not.toContain('Still on this device');
   });
 });
 

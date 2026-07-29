@@ -2,6 +2,7 @@ import { detectCapabilities, preferredDtype, type CapabilityReport } from './cap
 import type { Device, ModelContract, ModelDtype, StemId } from './contract';
 import { specTensorLength } from './contract';
 import { evictAll, inspectCache, type DownloadProgress } from './cache/modelCache';
+import { isOpfsAvailable } from './cache/opfs';
 import { DEFAULT_MODEL_ID, getModel } from './registry';
 import { runSeparation, type SeparationProgress } from './scheduler';
 import { MemoryStemSink } from './sink/memoryStemSink';
@@ -68,6 +69,11 @@ export interface SeparateOptions {
    * value lets a reload find the same output again.
    */
   readonly sessionId?: string;
+  /**
+   * Name of the source file, recorded alongside the stems so a restored
+   * session can say which track it holds.
+   */
+  readonly sourceName?: string;
 }
 
 export interface SeparationResult {
@@ -106,14 +112,6 @@ export interface GraphOutput {
   readonly imag: Float32Array;
   readonly durationMs: number;
 }
-
-/**
- * Above this many samples the result is streamed to disk rather than held in
- * memory. Six stereo stems cost 48 bytes per input sample, so this threshold
- * is about 600 MB of float data — past the point where a second copy for
- * playback becomes a real risk of running the tab out of memory.
- */
-const MEMORY_SINK_SAMPLE_LIMIT = 13_230_000; // five minutes at 44.1 kHz
 
 function spawnDspWorker(): WorkerClient<DspRequest, DspResponse, never> {
   return createWorkerClient<DspRequest, DspResponse, never>(
@@ -243,7 +241,7 @@ export async function pipeline(
       }
 
       const selected = resolveStems(contract, separateOptions.stems);
-      const sink = createSink(input.lengthSamples, separateOptions.sessionId);
+      const sink = createSink(separateOptions.sessionId, separateOptions.sourceName);
       await sink.begin(
         selected.map((index) => contract.stems[index]),
         input.lengthSamples,
@@ -326,11 +324,18 @@ function resolveStems(contract: ModelContract, requested?: readonly StemId[]): n
   });
 }
 
-function createSink(lengthSamples: number, sessionId: string | undefined): StemSink {
+/**
+ * Six stereo stems cost 48 bytes per input sample, so a five-minute track is
+ * about 600 MB of float data — and playback needs a second copy of whatever is
+ * audible. Streaming to disk keeps resident memory flat regardless of length,
+ * so it is the default whenever the origin private file system is available,
+ * and it is also what makes a finished run survive a reload. Memory is the
+ * fallback for browsers without OPFS, where the ceiling is the tab's own.
+ */
+function createSink(sessionId: string | undefined, sourceName: string | undefined): StemSink {
+  if (!isOpfsAvailable()) return new MemoryStemSink();
   const id = sessionId ?? `run-${Date.now().toString(36)}`;
-  return lengthSamples <= MEMORY_SINK_SAMPLE_LIMIT
-    ? new MemoryStemSink()
-    : new OpfsStemSink(id);
+  return new OpfsStemSink(id, sourceName ?? '');
 }
 
 /** Whether the weights for a variant are already on disk. */

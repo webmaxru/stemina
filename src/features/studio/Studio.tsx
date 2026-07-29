@@ -89,7 +89,9 @@ export function Studio() {
 
       <FieldGrid>
         <Field label="Length">{formatDuration(duration)}</Field>
-        <Field label="Ran on">{resultDevice === 'webgpu' ? 'WebGPU' : 'WebAssembly'}</Field>
+        <Field label="Ran on">
+          {resultDevice === null ? '—' : resultDevice === 'webgpu' ? 'WebGPU' : 'WebAssembly'}
+        </Field>
         <Field label="Took">{elapsedMs === null ? '—' : formatDuration(elapsedMs / 1000)}</Field>
         <Field label="Speed">
           {elapsedMs && duration ? `${(duration / (elapsedMs / 1000)).toFixed(1)}× realtime` : '—'}

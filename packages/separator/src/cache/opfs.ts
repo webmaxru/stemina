@@ -130,6 +130,20 @@ export async function listFiles(segments: readonly string[]): Promise<string[]> 
   return names;
 }
 
+export async function listDirectories(segments: readonly string[]): Promise<string[]> {
+  const dir = await resolveDirectory(segments, false);
+  if (!dir) return [];
+  const names: string[] = [];
+  try {
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind === 'directory') names.push(name);
+    }
+  } catch {
+    return names;
+  }
+  return names;
+}
+
 /**
  * An append-oriented writer that can resume at an arbitrary offset.
  *

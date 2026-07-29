@@ -81,7 +81,15 @@ export {
 } from './sink/stemSink';
 
 export { MemoryStemSink } from './sink/memoryStemSink';
-export { OpfsStemSink } from './sink/opfsStemSink';
+export { OpfsStemSink, type SessionManifest } from './sink/opfsStemSink';
+export {
+  deleteSavedSession,
+  listSavedSessions,
+  openSavedSession,
+  pruneSavedSessions,
+  type RestoredSession,
+  type SavedSession,
+} from './sink/archive';
 
 export {
   SessionCreationError,

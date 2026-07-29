@@ -19,6 +19,9 @@ fetching the model once, which it then keeps on the device.
    are cross-faded so the joins are inaudible.
 4. You get six stems you can solo, mute, scrub and export as WAV, FLAC, MP3,
    Opus or a single ZIP.
+5. The result stays on the device. Finished separations are listed on the
+   opening screen and reopen in a second, without re-running the model. The
+   three most recent are kept; older ones are deleted to protect the quota.
 
 ## Running it
 

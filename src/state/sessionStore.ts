@@ -1,10 +1,15 @@
 import { create } from 'zustand';
 import {
+  listSavedSessions,
+  openSavedSession,
+  deleteSavedSession,
+  pruneSavedSessions,
   pipeline,
   type AudioToAudioPipeline,
   type Device,
   type LoadProgress,
   type ModelDtype,
+  type SavedSession,
   type SeparationProgress,
   type StemId,
   type StemResult,
@@ -69,11 +74,17 @@ interface SessionState {
 
   readonly failure: FailureInfo | null;
 
+  /** Finished separations still on disk, newest first. */
+  readonly savedSessions: readonly SavedSession[];
+
   selectFile(file: File): Promise<void>;
   updateSettings(patch: Partial<RunSettings>): void;
   start(): Promise<void>;
   cancel(): void;
   reset(): void;
+  refreshSaved(): Promise<void>;
+  restoreSession(id: string): Promise<void>;
+  forgetSession(id: string): Promise<void>;
 }
 
 const DEFAULT_SETTINGS: RunSettings = {
@@ -92,6 +103,19 @@ let activePipeline: AudioToAudioPipeline | null = null;
 let activeDtype: ModelDtype | null = null;
 let activeDevice: Device | null = null;
 let controller: AbortController | null = null;
+
+/**
+ * Let go of a sink without destroying a finished result.
+ *
+ * A completed run's stems are the whole point of the archive, and they cost
+ * minutes of GPU time to produce, so replacing them in the UI must not delete
+ * them from disk — `pruneSavedSessions` enforces the ceiling instead. An
+ * interrupted run has no manifest and nothing will ever restore it, so it is
+ * deleted immediately rather than left for the next visit to sweep up.
+ */
+function discardIfUnfinished(state: { phase: Phase; sink: StemSink | null }): void {
+  if (state.phase !== 'complete') void state.sink?.dispose();
+}
 
 function describeFailure(error: unknown): FailureInfo {
   if (error instanceof DecodeError) {
@@ -133,13 +157,66 @@ export const useSession = create<SessionState>((set, get) => ({
   resultDevice: null,
   elapsedMs: null,
   failure: null,
+  savedSessions: [],
+
+  async refreshSaved() {
+    try {
+      // Pruning first means the list never offers something that is about to
+      // be deleted, and clears the wreckage of any cancelled run.
+      await pruneSavedSessions();
+      set({ savedSessions: await listSavedSessions() });
+    } catch {
+      set({ savedSessions: [] });
+    }
+  },
+
+  async restoreSession(id) {
+    controller?.abort();
+    controller = null;
+    discardIfUnfinished(get());
+
+    const restored = await openSavedSession(id);
+    if (!restored) {
+      // The files went out from under us — an eviction, or another tab.
+      await get().refreshSaved();
+      return;
+    }
+
+    set({
+      phase: 'complete',
+      audio: null,
+      inputPeaks: null,
+      decodeProgress: 0,
+      load: null,
+      progress: null,
+      fallbackNotice: null,
+      failure: null,
+      stems: restored.stems,
+      sink: restored.sink,
+      resultDevice: null,
+      elapsedMs: null,
+      track: {
+        name: restored.sourceName || 'Restored session',
+        sizeBytes: 0,
+        durationSeconds: restored.lengthSamples / restored.sampleRate,
+        sourceSampleRate: restored.sampleRate,
+        sourceChannels: 2,
+        resampled: false,
+      },
+    });
+  },
+
+  async forgetSession(id) {
+    await deleteSavedSession(id);
+    await get().refreshSaved();
+  },
 
   async selectFile(file) {
     controller?.abort();
     controller = new AbortController();
     const signal = controller.signal;
 
-    void get().sink?.dispose();
+    discardIfUnfinished(get());
 
     set({
       phase: 'decoding',
@@ -194,9 +271,9 @@ export const useSession = create<SessionState>((set, get) => ({
     const signal = controller.signal;
 
     // The previous run's sink owns an OPFS directory of streamed float data —
-    // hundreds of megabytes for a long track, and durable across reloads.
-    // Dropping the reference does not delete it.
-    void get().sink?.dispose();
+    // hundreds of megabytes for a long track. A finished one stays, because
+    // the archive is what makes it restorable; an interrupted one goes.
+    discardIfUnfinished(get());
 
     set({
       phase: 'loading',
@@ -244,6 +321,7 @@ export const useSession = create<SessionState>((set, get) => ({
           overlap: settings.overlap,
           stems: settings.stems,
           signal,
+          sourceName: get().track?.name ?? '',
           onProgress: (progress) => set({ progress }),
         },
       );
@@ -257,6 +335,8 @@ export const useSession = create<SessionState>((set, get) => ({
         resultDevice: result.device,
         elapsedMs: result.durationMs,
       });
+
+      void get().refreshSaved();
     } catch (error) {
       if (signal.aborted && error instanceof DOMException && error.name === 'AbortError') {
         set({ phase: 'configuring', progress: null, load: null });
@@ -275,7 +355,7 @@ export const useSession = create<SessionState>((set, get) => ({
   reset() {
     controller?.abort();
     controller = null;
-    void get().sink?.dispose();
+    discardIfUnfinished(get());
     set({
       phase: 'idle',
       track: null,
@@ -291,6 +371,7 @@ export const useSession = create<SessionState>((set, get) => ({
       failure: null,
       fallbackNotice: null,
     });
+    void get().refreshSaved();
   },
 }));
 

@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useSession } from '../../state/sessionStore';
 import { BandLadder } from '../../ui/BandLadder';
 import { formatPercent } from '../../ui/format';
+import { SavedSessions } from './SavedSessions';
 import styles from './DropStage.module.css';
 
 /**
@@ -96,6 +97,8 @@ export function DropStage() {
               Separation runs entirely on this device. The model is fetched once from Hugging Face and
               cached; your music is only ever read by code running in this tab.
             </p>
+
+            <SavedSessions />
           </>
         )}
       </div>
