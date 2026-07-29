@@ -183,3 +183,36 @@ a stale prefix onto a fresh suffix. Resume now requires a stored validator
 `dist/` was 124 MB before anyone looked. The cause was copying every ONNX
 Runtime variant into the output; see the packaging note above. It is 31 MB now,
 of which 27 MB is the one runtime binary that is actually loaded.
+
+### The reference fixture is noise, and that changes how you read it
+
+`reference.npz` (49 MB, `npm run fixtures`, gitignored) is the model author's
+PyTorch capture of one 4-second chunk at every stage: `input_audio`,
+`spec_real`/`spec_imag`, `out_spec_real`/`out_spec_imag`, `ref_audio`. Two links
+in that chain need no GPU and are checked in `packages/separator/test/parity.test.ts`:
+
+- `input_audio` → our forward STFT → `spec_*`. **Correlation > 0.999999.** This
+  is the test that proves our `center=true` reflect padding, window placement
+  and scaling actually match `torch.stft`, rather than merely round-tripping
+  with our own inverse.
+- `out_spec_*` → our iSTFT → `ref_audio`. **`other`: correlation 1.0000000,
+  SDR 71 dB.**
+
+The trap: `input_audio` is Gaussian noise at -40 dBFS, not music. The model
+decides — reasonably — that noise is not a bass, a drum, a voice, a guitar or a
+piano, and routes essentially all of it into `other` at -45 dBFS while emitting
+digital silence at **-120 to -136 dBFS** for the other five stems. Correlating
+against those five compares float32 round-off with float32 round-off and
+returns numbers like 0.06, which look like catastrophic failure and mean
+nothing. The test therefore gates correlation and SDR on the reference stem
+having more than -80 dBFS of energy, and applies an absolute bound — one 16-bit
+LSB, `1/32768` — to every stem including the silent ones. Do not "fix" a
+correlation failure on a silent stem; check the level first.
+
+The `.npy` reader is `packages/separator/src/qa/npz.ts`. Numpy writes the
+header padded to a multiple of 16, so the data almost never starts on a 4-byte
+boundary of the parent buffer — a zero-copy `Float32Array` view throws, and the
+reader slices instead.
+
+The middle link, `spec_*` → graph → `out_spec_*`, still needs the weights and
+is the one piece of the chain that remains unverified.

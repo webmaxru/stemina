@@ -37,6 +37,16 @@ Edge 121+ — makes the difference between minutes and tens of minutes.
 | `npm run typecheck` | Both TypeScript projects, no emit |
 | `npx eslint .` | Lint |
 | `npx vitest run` | DSP correctness, scheduler integration, and app render tests |
+| `npm run fixtures` | Fetch `reference.npz` (49 MB) to enable the PyTorch parity tests |
+
+### Checking the maths against PyTorch
+
+The transforms are verified against the model author's own capture rather than
+only against themselves. `npm run fixtures` downloads `reference.npz` from the
+model repo, and the parity tests then check that our forward STFT reproduces
+the spectra `torch.stft` produced from the same audio, and that our inverse
+reproduces the reference reconstruction. Without the fixture those tests skip,
+so a fresh clone still passes.
 
 ## How it is put together
 

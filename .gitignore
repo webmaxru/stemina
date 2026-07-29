@@ -21,6 +21,9 @@ test-results/
 artifacts/
 *.local
 
+# Reference capture from the model repo — 49 MB, fetched by `npm run fixtures`
+.fixtures/
+
 # Editors / OS
 .vscode/*
 !.vscode/extensions.json

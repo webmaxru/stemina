@@ -27,6 +27,17 @@ jobs:
 
       - run: npm ci
 
+      # The DSP is checked against the model author's PyTorch capture rather
+      # than only against itself. Cached because it is 49 MB and never changes.
+      - name: Cache reference fixture
+        uses: actions/cache@v4
+        with:
+          path: .fixtures
+          key: reference-npz-v1
+
+      - name: Fetch reference fixture
+        run: npm run fixtures
+
       - name: Lint
         run: npx eslint .
 
