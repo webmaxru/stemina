@@ -5,7 +5,19 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'apm_modules', 'coverage', 'playwright-report', 'test-results'] },
+  // `.test` is the gitignored scratch area for audio and one-off analysis
+  // scripts; nothing in it ships or is imported.
+  {
+    ignores: [
+      'dist',
+      'node_modules',
+      'apm_modules',
+      'coverage',
+      'playwright-report',
+      'test-results',
+      '.test',
+    ],
+  },
 
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -52,7 +64,14 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['react', 'react-dom', 'zustand', '@/*', '**/src/features/*', '**/src/state/*'],
+              group: [
+                'react',
+                'react-dom',
+                'zustand',
+                '@/*',
+                '**/src/features/*',
+                '**/src/state/*',
+              ],
               message:
                 '@stemina/separator must stay framework-agnostic: no application or UI imports.',
             },

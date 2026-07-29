@@ -602,6 +602,59 @@ level nor a session's severity can be altered live.
 `.debug`. Level classes are `levelDebug` / `levelInfo` / `levelWarn` /
 `levelError`, reached through an explicit `Record<DiagnosticLevel, string>`.
 
+### Clicks in exported stems are the model's pre-echo, not our stitching
+
+Reported as "clicks" in downloaded stems. Four measurements, in this order,
+because each one rules out a cheaper explanation than the next:
+
+1. **No step discontinuities.** Not one, anywhere. Beware the first detector
+   you reach for: comparing each sample-to-sample jump against the signal's
+   **RMS** is meaningless for a bass stem — consecutive samples of a 60 Hz tone
+   barely differ, so the threshold becomes "a step of half full scale" and
+   finds nothing. Comparing against the local median of the **differences**
+   swings the other way and flags half a million non-events, because the median
+   collapses in quiet blocks. Both were wrong. Dump the raw samples and look.
+2. **No periodicity at any of our constants.** Phase histograms against the
+   132300-sample segment step, the 176400 chunk, the 512 hop and the 2048
+   window are all flat. The bass stem's burst train autocorrelates at 7.38 s —
+   four bars at 130 BPM. The events are musical.
+3. **The bursts are not shared between stems** (HF-envelope correlation
+   r = −0.005), so they are not a common processing stage.
+4. **The mean burst envelope, aligned on 57 peaks, is symmetric**: −6 dB width
+   2.2 ms, −20 dB width 27.6 ms spanning −10.9 to +16.7 ms, with energy 25 dB
+   above the file's floor a full 20 ms **before** the peak. Nothing causal has
+   energy before its own onset. That is a windowed transform, and the ±23 ms
+   spread is the half-width of the model's 2048-sample (46.4 ms) Hann window.
+
+So: masking-based separation leaves a transient's residue spread over one
+analysis window, half of it as pre-echo. The bass stem's own floor above 5 kHz
+is −104 dBFS, so a −61 dBFS median burst is completely unmasked. The piano
+stem's version is not bursty at all — above 1.5 kHz it is a flat −62 dBFS
+residue, heard as hiss rather than ticks. Same cause, different exposure.
+
+The only lever the app has is **overlap**: at 0.25 the double-covered fraction
+is 44100/132300 = one third; at 0.5 it is all of it, for 1.5× the run time.
+Because `step` (132300) is not a multiple of `hopLength` (512), consecutive
+segments analyse on grids offset by 0.4 hop, so their artefacts differ and
+partly cancel. `ConfigureStage`'s copy now says this instead of talking about
+seams, which is not what a user with ticks is hearing.
+
+**`chunkSamples % hopLength !== 0` in production and `=== 0` in the tests.**
+176400/512 = 344.5, so the last **272 samples** of every chunk sit past the
+centre of the final analysis frame — the region `torch.istft` declines to
+return. `scheduler.test.ts` cannot see this: its contract is 8192/128, an exact
+multiple, so every output sample has a full set of overlapping windows.
+`packages/separator/test/geometry.test.ts` covers the real geometry and asserts
+the tail separately from the body, so a regression that damages only those 272
+samples cannot hide behind the 99.8 % that are fine. Negative-tested: zeroing
+the tail fails it with 0.59. (The tail is in fact reconstructed correctly, to
+1.2e-7 — the forward transform's reflect padding covers it. And in the mixer it
+carries a weight of at most `ramp[271]` ≈ 9.3e-5, so even a wrong tail would be
+80 dB down except on the final segment.)
+
+Analysis scripts were scratch and live in the gitignored `.test/`. Rebuild them
+rather than trusting a remembered threshold.
+
 ### `npx prettier --write` on the whole tree is not safe
 
 The repo is not prettier-clean at HEAD and `npm run verify` does **not** run

@@ -43,3 +43,6 @@ npm-debug.log*
 .browser-profile/
 scripts/browser/*.mp3
 scripts/browser/*.txt
+
+# Scratch audio for investigating artefacts — stems are tens of MB each
+.test/

@@ -176,6 +176,46 @@ because a backend that has gone quiet is not going to answer.
 Add `#debug` to the URL to make the runtime log everything it does. It costs
 speed and applies from the next run, and it stays on until you turn it off.
 
+## When a stem ticks or hisses
+
+Solo a bass stem and you may hear faint ticks in time with the drums; solo a
+sparse stem and you may hear a low hiss. Neither is a bug in the export, and
+neither is a seam between segments — both come from the model, and every
+separator built this way has them.
+
+The model works on a spectrogram, deciding how much of each time–frequency cell
+belongs to each stem. Those cells are 2048 samples long — **46 ms**. A cell is
+either kept or removed as a unit, so a drum hit that is not perfectly removed
+leaves its energy spread across the whole 46 ms, including the half that falls
+_before_ the hit. Measured on real output, that residue is symmetric about the
+transient, reaching about 23 ms either side — exactly the window half-width.
+Sound cannot arrive before its own onset, which is what identifies the artefact:
+it is the shape of the window, not the shape of a drum.
+
+In the mix you never hear it, because the drums mask it. Alone in a bass stem —
+which has essentially nothing of its own above 2 kHz — there is nothing left to
+do the masking, and a 12 ms tick 45 dB below the bass is completely exposed. The
+hiss in a sparse stem is the same effect without the transients: cells that were
+almost silent, kept at low level, continuously.
+
+What helps:
+
+- **Raise the segment overlap.** At 25 % a third of the track is separated
+  twice and averaged; at 50 % all of it is. The two passes analyse the audio on
+  different frame grids, so their artefacts differ and partly cancel while the
+  music adds up. It costs about half as long again to run.
+- **Try the fp32 model** if you have the memory and patience. Nothing about the
+  artefact points at fp16, but it removes the question.
+- **Start from the best source you have.** A low-bitrate MP3 carries its own
+  pre-echo, for the same reason, and separation strips away the masking that was
+  hiding it.
+
+What does not help is anything downstream. The exported file is a faithful copy
+of what the model produced: the transform chain round-trips a chunk to within
+120 dB of full scale, at the exact geometry the app ships
+(`packages/separator/test/geometry.test.ts`), and the segment cross-fade is
+tested for seams at every overlap setting.
+
 ## Requirements
 
 - A browser with WebGPU for reasonable speed; anything with WebAssembly SIMD

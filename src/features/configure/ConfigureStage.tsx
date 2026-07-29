@@ -24,9 +24,12 @@ import styles from './ConfigureStage.module.css';
  */
 
 const OVERLAP_NOTES: readonly { readonly max: number; readonly text: string }[] = [
-  { max: 0.1, text: 'Fastest. Occasional seams on busy material.' },
-  { max: 0.3, text: 'Recommended. Seams are inaudible on almost everything.' },
-  { max: 0.51, text: 'Slowest. Worth it only if you hear artefacts at the default.' },
+  { max: 0.1, text: 'Fastest. Every moment is separated once, with nothing to average against.' },
+  { max: 0.3, text: 'Recommended. A third of the track is separated twice and averaged.' },
+  {
+    max: 0.51,
+    text: 'Slowest, and about half as fast again as the default. Every moment is separated twice, which softens the ticks and hiss a stem can pick up.',
+  },
 ];
 
 function overlapNote(overlap: number): string {
@@ -186,8 +189,10 @@ export function ConfigureStage() {
                 </span>
               </div>
               <p className={styles.variantNote}>
-                Audio is separated in four-second segments and cross-faded back together. More
-                overlap means more segments, so a longer run — and smoother joins.
+                Audio is separated in four-second segments and cross-faded back together. Where two
+                segments overlap, the model has separated that moment twice and the two answers are
+                averaged — which is the one control you have over the ticks and hiss a stem can pick
+                up. More overlap means more segments, so a longer run.
               </p>
               <p className={styles.truth}>{overlapNote(settings.overlap)}</p>
             </div>
