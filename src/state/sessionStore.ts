@@ -8,6 +8,7 @@ import {
   type AudioToAudioPipeline,
   type Device,
   type LoadProgress,
+  type LoadTimings,
   type ModelDtype,
   type SavedSession,
   type SeparationProgress,
@@ -17,6 +18,7 @@ import {
 } from '@stemina/separator';
 import { decodeAudioFile, DecodeError, type DecodedAudio } from '../audio/decode';
 import { computePeaks, type PeakData } from '../audio/peaks';
+import { recordDiagnostic, useDiagnostics } from './diagnosticsStore';
 
 /**
  * The job: one track, from the moment it is dropped to the moment its stems
@@ -67,6 +69,8 @@ interface SessionState {
   readonly load: LoadProgress | null;
   readonly progress: SeparationProgress | null;
   readonly fallbackNotice: string | null;
+  /** What the last successful load cost, phase by phase. */
+  readonly loadTimings: LoadTimings | null;
 
   readonly stems: readonly StemResult[];
   readonly sink: StemSink | null;
@@ -81,6 +85,14 @@ interface SessionState {
   selectFile(file: File): Promise<void>;
   updateSettings(patch: Partial<RunSettings>): void;
   start(): Promise<void>;
+  /**
+   * Abandon the current attempt and load again on a different backend.
+   *
+   * The escape hatch for a compile that will not finish. It kills the engine
+   * rather than asking it to stop, because a worker blocked inside the runtime
+   * cannot answer.
+   */
+  retryOn(device: Device): Promise<void>;
   cancel(): void;
   reset(): void;
   refreshSaved(): Promise<void>;
@@ -103,6 +115,7 @@ const DEFAULT_SETTINGS: RunSettings = {
 let activePipeline: AudioToAudioPipeline | null = null;
 let activeDtype: ModelDtype | null = null;
 let activeDevice: Device | null = null;
+let activeDebug = false;
 let controller: AbortController | null = null;
 
 /**
@@ -153,6 +166,7 @@ export const useSession = create<SessionState>((set, get) => ({
   load: null,
   progress: null,
   fallbackNotice: null,
+  loadTimings: null,
   stems: [],
   sink: null,
   resultDevice: null,
@@ -239,6 +253,14 @@ export const useSession = create<SessionState>((set, get) => ({
 
       if (signal.aborted) return;
 
+      useDiagnostics.getState().note('info', 'Decoded', {
+        seconds: Math.round(audio.durationSeconds),
+        sourceRate: audio.sourceSampleRate,
+        sourceChannels: audio.sourceChannels,
+        resampled: audio.resampled,
+        sizeBytes: file.size,
+      });
+
       set({
         phase: 'configuring',
         audio,
@@ -268,8 +290,11 @@ export const useSession = create<SessionState>((set, get) => ({
     if (!audio) return;
 
     controller?.abort();
-    controller = new AbortController();
-    const signal = controller.signal;
+    const runController = new AbortController();
+    controller = runController;
+    const signal = runController.signal;
+    /** True while this call is still the current run; false once superseded. */
+    const current = (): boolean => controller === runController;
 
     // The previous run's sink owns an OPFS directory of streamed float data —
     // hundreds of megabytes for a long track. A finished one stays, because
@@ -285,30 +310,63 @@ export const useSession = create<SessionState>((set, get) => ({
       fallbackNotice: null,
     });
 
+    const debug = useDiagnostics.getState().debug;
+    useDiagnostics.getState().note('info', 'Run requested', {
+      track: get().track?.name ?? null,
+      seconds: Math.round(audio.durationSeconds),
+      device: settings.device,
+      dtype: settings.dtype,
+      overlap: settings.overlap,
+      stems: settings.stems.join(','),
+    });
+
     try {
       // A pipeline built for different settings has the wrong weights on the
-      // GPU, so it is torn down rather than reused.
-      if (activePipeline && (activeDtype !== settings.dtype || activeDevice !== settings.device)) {
+      // GPU, so it is torn down rather than reused. Debug counts as a setting:
+      // it changes the runtime's log level and the session's severity filter,
+      // neither of which can be altered on a live session.
+      if (
+        activePipeline &&
+        (activeDtype !== settings.dtype ||
+          activeDevice !== settings.device ||
+          activeDebug !== debug)
+      ) {
         await activePipeline.dispose();
         activePipeline = null;
       }
 
       if (!activePipeline) {
-        activePipeline = await pipeline('audio-to-audio', undefined, {
+        const built = await pipeline('audio-to-audio', undefined, {
           device: settings.device,
           dtype: settings.dtype,
           signal,
-          progress_callback: (load) => set({ load }),
-          onFallback: (event) =>
+          debug,
+          progress_callback: (load) => {
+            if (current()) set({ load });
+          },
+          onDiagnostic: recordDiagnostic,
+          onFallback: (event) => {
+            if (!current()) return;
             set({
               fallbackNotice: `Switched to ${event.to === 'wasm' ? 'WebAssembly' : event.to} — ${event.detail}`,
-            }),
+            });
+          },
         });
+
+        // A superseded run must not install its engine over the new one's.
+        if (!current()) {
+          await built.dispose();
+          return;
+        }
+
+        activePipeline = built;
         activeDtype = settings.dtype;
         activeDevice = settings.device;
+        activeDebug = debug;
+        set({ loadTimings: built.timings });
       }
 
-      if (signal.aborted) return;
+      if (signal.aborted || !current()) return;
       set({ phase: 'running', load: null });
 
       const result = await activePipeline.separate(
@@ -323,11 +381,13 @@ export const useSession = create<SessionState>((set, get) => ({
           stems: settings.stems,
           signal,
           sourceName: get().track?.name ?? '',
-          onProgress: (progress) => set({ progress }),
+          onProgress: (progress) => {
+            if (current()) set({ progress });
+          },
         },
       );
 
-      if (signal.aborted) return;
+      if (signal.aborted || !current()) return;
 
       set({
         phase: 'complete',
@@ -339,15 +399,56 @@ export const useSession = create<SessionState>((set, get) => ({
 
       void get().refreshSaved();
     } catch (error) {
+      if (!current()) return;
       if (signal.aborted && error instanceof DOMException && error.name === 'AbortError') {
         set({ phase: 'configuring', progress: null, load: null });
         return;
       }
-      set({ phase: 'failed', failure: describeFailure(error) });
+      const failure = describeFailure(error);
+      useDiagnostics.getState().note('error', failure.message);
+      set({ phase: 'failed', failure });
     }
   },
 
+  async retryOn(device) {
+    const previous = get().settings.device;
+    useDiagnostics
+      .getState()
+      .note('warn', `Abandoning the ${previous} attempt and retrying on ${device}`, {
+        stage: get().load?.stage ?? null,
+        elapsedMs: get().load?.elapsedMs ?? null,
+      });
+
+    // Abort first: it rejects the in-flight load, whose own handler terminates
+    // the blocked worker. Then drop the pipeline reference so `start` builds a
+    // fresh one rather than reusing an engine that is already being killed.
+    controller?.abort();
+    controller = null;
+
+    const stale = activePipeline;
+    activePipeline = null;
+    activeDtype = null;
+    activeDevice = null;
+    if (stale) void stale.dispose().catch(() => undefined);
+
+    set({
+      settings: { ...get().settings, device },
+      load: null,
+      fallbackNotice:
+        device === 'wasm'
+          ? 'Retrying on WebAssembly. It is slower than the GPU, but it does not depend on shader compilation.'
+          : `Retrying on ${device}.`,
+    });
+
+    await get().start();
+  },
+
   cancel() {
+    useDiagnostics.getState().note('info', 'Stopped by the user', {
+      phase: get().phase,
+      stage: get().load?.stage ?? null,
+      elapsedMs: get().load?.elapsedMs ?? null,
+    });
     controller?.abort();
     controller = null;
     set({ phase: get().audio ? 'configuring' : 'idle', progress: null, load: null });
@@ -383,5 +484,6 @@ export async function disposeEngine(): Promise<void> {
   activePipeline = null;
   activeDtype = null;
   activeDevice = null;
+  activeDebug = false;
   await current?.dispose();
 }

@@ -1,7 +1,18 @@
-import { loadModelWeights, type DownloadProgress } from '../cache/modelCache';
+import { inspectCache, loadModelWeights, type DownloadProgress } from '../cache/modelCache';
+import { specTensorLength } from '../contract';
+import {
+  diagnostic,
+  type DiagnosticData,
+  type DiagnosticEntry,
+  type DiagnosticLevel,
+} from '../diagnostics';
 import { configureOrtEnvironment, ortVersion } from '../runtime/ortEnv';
-import { createSession, type SeparationSession } from '../runtime/session';
-import type { EngineEvent, EngineRequest, EngineResponse } from './protocol';
+import {
+  createSession,
+  DEFAULT_GRAPH_OPTIMIZATION_LEVEL,
+  type SeparationSession,
+} from '../runtime/session';
+import type { EngineEvent, EngineRequest, EngineResponse, EngineStage } from './protocol';
 import { emitWorkerEvent, serveWorker, type ServeResult } from './rpc';
 
 /**
@@ -12,6 +23,11 @@ import { emitWorkerEvent, serveWorker, type ServeResult } from './rpc';
  * creation compiles hundreds of shaders and blocks for seconds; on the main
  * thread that is a frozen tab, and browsers will show the user a "page
  * unresponsive" dialog part-way through a legitimate operation.
+ *
+ * That same blocking is why this file talks so much. Once `create()` is
+ * running, this worker cannot answer anything — not a heartbeat, not a cancel
+ * — so everything worth knowing has to be said *before* the call, and the
+ * silence afterwards has to be something the page can measure.
  */
 
 let session: SeparationSession | null = null;
@@ -24,18 +40,131 @@ let session: SeparationSession | null = null;
  */
 let loading: AbortController | null = null;
 
-async function init(request: Extract<EngineRequest, { kind: 'init' }>): Promise<ServeResult<EngineResponse>> {
+/** Interval between proof-of-life beats while loading. */
+const HEARTBEAT_MS = 1000;
+
+function log(level: DiagnosticLevel, message: string, data?: DiagnosticData): void {
+  emitWorkerEvent<EngineEvent>({
+    kind: 'diagnostic',
+    entry: diagnostic('engine', level, message, data),
+  });
+}
+
+function forward(entry: DiagnosticEntry): void {
+  emitWorkerEvent<EngineEvent>({ kind: 'diagnostic', entry });
+}
+
+/**
+ * Announce a phase and start beating for it.
+ *
+ * Returns a stop function and an elapsed reader, so callers time the phase
+ * with the same clock the heartbeat uses and the two can never disagree.
+ */
+function beginStage(stage: EngineStage): { stop: () => number; elapsed: () => number } {
+  emitWorkerEvent<EngineEvent>({ kind: 'stage', stage });
+
+  const startedAt = performance.now();
+  let beat = 0;
+  const timer = setInterval(() => {
+    beat += 1;
+    emitWorkerEvent<EngineEvent>({
+      kind: 'heartbeat',
+      stage,
+      stageElapsedMs: Math.round(performance.now() - startedAt),
+      beat,
+    });
+  }, HEARTBEAT_MS);
+
+  return {
+    stop: () => {
+      clearInterval(timer);
+      return Math.round(performance.now() - startedAt);
+    },
+    elapsed: () => Math.round(performance.now() - startedAt),
+  };
+}
+
+function describeEnvironment(): DiagnosticData {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return {
+    ort: ortVersion(),
+    userAgent: nav.userAgent.slice(0, 180),
+    cores: nav.hardwareConcurrency ?? null,
+    deviceMemoryGB: nav.deviceMemory ?? null,
+    crossOriginIsolated: typeof crossOriginIsolated === 'boolean' ? crossOriginIsolated : false,
+    webgpu: typeof navigator !== 'undefined' && 'gpu' in navigator && Boolean(navigator.gpu),
+  };
+}
+
+/** Chrome-only heap readout; absent everywhere else, which is why it is optional. */
+function heapMB(): number | null {
+  const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+  return memory ? Math.round(memory.usedJSHeapSize / 1e6) : null;
+}
+
+async function init(
+  request: Extract<EngineRequest, { kind: 'init' }>,
+): Promise<ServeResult<EngineResponse>> {
   await releaseSession();
 
-  const env = configureOrtEnvironment(request.capability);
+  const totalStartedAt = performance.now();
+  const debug = request.debug ?? false;
+  const graphOptimizationLevel = request.graphOptimizationLevel ?? DEFAULT_GRAPH_OPTIMIZATION_LEVEL;
+
+  const env = configureOrtEnvironment(request.capability, {
+    debug,
+    onDiagnostic: forward,
+  });
+
+  log('info', 'Engine starting', {
+    ...describeEnvironment(),
+    model: request.contract.id,
+    dtype: request.dtype,
+    device: request.device,
+    threads: env.numThreads,
+    simd: env.simd,
+    logLevel: env.logLevel,
+    graphOptimizationLevel,
+    warmup: request.warmup ?? true,
+  });
+
   const controller = new AbortController();
   loading = controller;
 
   try {
-    emitWorkerEvent<EngineEvent>({ kind: 'stage', stage: 'downloading' });
+    /* ------------------------------------------------------------ weights */
 
-    const onProgress = (progress: DownloadProgress): void =>
+    const variant = request.contract.variants[request.dtype];
+    let cached = false;
+    try {
+      const entry = await inspectCache(request.contract, request.dtype);
+      cached = entry.complete;
+      log('info', cached ? 'Weights are already on disk' : 'Weights must be fetched', {
+        file: variant.fileName,
+        onDisk: entry.bytesAvailable,
+        expected: entry.totalBytes,
+      });
+    } catch (error) {
+      log('warn', `Could not inspect the model cache: ${message(error)}`);
+    }
+
+    const download = beginStage('downloading');
+
+    let lastLoggedFraction = 0;
+    const onProgress = (progress: DownloadProgress): void => {
       emitWorkerEvent<EngineEvent>({ kind: 'download', progress });
+      // A line every tenth of the file: enough to see a stall in the log,
+      // few enough that the log is still readable.
+      if (progress.fraction >= lastLoggedFraction + 0.1) {
+        lastLoggedFraction = Math.floor(progress.fraction * 10) / 10;
+        log('debug', `Downloaded ${Math.round(progress.fraction * 100)}%`, {
+          bytes: progress.bytesLoaded,
+          bytesPerSecond:
+            progress.bytesPerSecond === null ? null : Math.round(progress.bytesPerSecond),
+          resumed: progress.resumed,
+        });
+      }
+    };
 
     const weights = await loadModelWeights(request.contract, request.dtype, {
       onProgress,
@@ -43,18 +172,72 @@ async function init(request: Extract<EngineRequest, { kind: 'init' }>): Promise<
       ...(request.forceRefresh ? { forceRefresh: true } : {}),
     });
 
+    const weightsMs = download.stop();
+    log('info', 'Weights ready', {
+      bytes: weights.byteLength,
+      ms: weightsMs,
+      cached,
+      heapMB: heapMB(),
+    });
+
+    if (weights.byteLength !== variant.byteLength) {
+      log('warn', 'Weight size does not match the manifest', {
+        got: weights.byteLength,
+        expected: variant.byteLength,
+      });
+    }
+
     // Compiling shaders cannot be interrupted, so the cancel is honoured at
     // the last point before it starts rather than being silently ignored.
     if (controller.signal.aborted) {
       throw new DOMException('Loading was cancelled.', 'AbortError');
     }
 
-    emitWorkerEvent<EngineEvent>({ kind: 'stage', stage: 'compiling' });
+    /* ------------------------------------------------------------ compile */
+
+    const compile = beginStage('compiling');
 
     session = await createSession(weights, request.contract, {
       device: request.device,
       numThreads: env.numThreads,
+      graphOptimizationLevel,
+      debug,
       onFallback: (event) => emitWorkerEvent<EngineEvent>({ kind: 'fallback', event }),
+      onDiagnostic: forward,
+    });
+
+    const compileMs = compile.stop();
+    log('info', `Graph compiled on ${session.device}`, { ms: compileMs, heapMB: heapMB() });
+
+    /* ------------------------------------------------------------- warmup */
+
+    let warmupMs = 0;
+    if (request.warmup ?? true) {
+      const warm = beginStage('warming');
+      try {
+        warmupMs = await warmUp(request.contract);
+        log('info', 'First inference complete', {
+          ms: warmupMs,
+          device: session.device,
+          note: 'Shaders the compile deferred are now built; later segments run at full speed.',
+        });
+      } catch (error) {
+        warmupMs = warm.elapsed();
+        log('error', `The warm-up run failed: ${message(error)}`);
+        throw error;
+      } finally {
+        warm.stop();
+      }
+    }
+
+    const totalMs = Math.round(performance.now() - totalStartedAt);
+    log('info', 'Engine ready', {
+      device: session.device,
+      totalMs,
+      weightsMs,
+      compileMs,
+      warmupMs,
+      heapMB: heapMB(),
     });
 
     return {
@@ -63,14 +246,69 @@ async function init(request: Extract<EngineRequest, { kind: 'init' }>): Promise<
         device: session.device,
         ortVersion: ortVersion(),
         numThreads: env.numThreads,
+        graphOptimizationLevel,
+        adapter: await adapterName(session.device),
+        timings: {
+          weightsMs,
+          compileMs,
+          warmupMs,
+          totalMs,
+          weightBytes: weights.byteLength,
+          cached,
+        },
       },
     };
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) {
+      log('error', `Loading failed: ${message(error)}`, { heapMB: heapMB() });
+    } else {
+      log('info', 'Loading was cancelled');
+    }
+    throw error;
   } finally {
     if (loading === controller) loading = null;
   }
 }
 
-async function run(request: Extract<EngineRequest, { kind: 'run' }>): Promise<ServeResult<EngineResponse>> {
+/**
+ * Push one silent chunk through the graph.
+ *
+ * The WebGPU provider builds its compute pipelines lazily, so a session that
+ * "created successfully" has often done only part of the work. Without this,
+ * the load reports ready and then the first real segment takes minutes with
+ * the progress bar showing 0 of N — which reads as a hang. Doing it here puts
+ * that cost inside a stage the user can see, and lets the first-run fallback
+ * in `wrapSession` fire while there is still something sensible to fall back
+ * to.
+ */
+async function warmUp(contract: Parameters<typeof createSession>[1]): Promise<number> {
+  if (!session) throw new Error('No session to warm up.');
+  const length = specTensorLength(contract);
+  const startedAt = performance.now();
+  await session.run(new Float32Array(length), new Float32Array(length));
+  return Math.round(performance.now() - startedAt);
+}
+
+/** The GPU's own name, read back after the runtime chose it. */
+async function adapterName(device: string): Promise<string | null> {
+  if (device !== 'webgpu') return null;
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    const info = (adapter as { info?: GPUAdapterInfo } | null)?.info;
+    if (!info) return null;
+    return [info.vendor, info.architecture, info.description].filter(Boolean).join(' ') || null;
+  } catch {
+    return null;
+  }
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+
+async function run(
+  request: Extract<EngineRequest, { kind: 'run' }>,
+): Promise<ServeResult<EngineResponse>> {
   if (!session) {
     throw new Error('The engine worker received a chunk before the model was loaded.');
   }
@@ -101,8 +339,7 @@ async function run(request: Extract<EngineRequest, { kind: 'run' }>): Promise<Se
  * assumed.
  */
 function detachable(array: Float32Array): Float32Array {
-  const ownsBuffer =
-    array.byteOffset === 0 && array.byteLength === array.buffer.byteLength;
+  const ownsBuffer = array.byteOffset === 0 && array.byteLength === array.buffer.byteLength;
   return ownsBuffer ? array : new Float32Array(array);
 }
 
@@ -120,6 +357,7 @@ serveWorker<EngineRequest, EngineResponse>(async (request) => {
     case 'run':
       return run(request);
     case 'cancel':
+      log('info', 'Cancel received');
       loading?.abort();
       return { payload: { kind: 'cancel' } };
     case 'dispose':

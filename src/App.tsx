@@ -4,6 +4,7 @@ import { useSession } from './state/sessionStore';
 import { usePlayer } from './state/playerStore';
 import { disposeClipPlayer } from './state/sliceStore';
 import { DeviceRail } from './features/capability/DeviceRail';
+import { DiagnosticsPanel } from './features/diagnostics/DiagnosticsPanel';
 import { DropStage } from './features/ingest/DropStage';
 import { ConfigureStage } from './features/configure/ConfigureStage';
 import { RunStage } from './features/run/RunStage';
@@ -75,6 +76,7 @@ export function App() {
                 Start again
               </Button>
             </div>
+            <DiagnosticsPanel defaultOpen />
           </div>
         ) : phase === 'complete' ? (
           <Studio />

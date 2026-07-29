@@ -1,6 +1,7 @@
 import * as ort from 'onnxruntime-web';
 import type { Device, ModelContract } from '../contract';
 import { inputSpecShape } from '../contract';
+import { diagnostic, type DiagnosticData, type DiagnosticSink } from '../diagnostics';
 
 /**
  * Creation and invocation of the ONNX Runtime session.
@@ -14,10 +15,9 @@ import { inputSpecShape } from '../contract';
  */
 
 export type SessionFallbackReason =
-  | 'unsupported'
-  | 'session-creation-failed'
-  | 'first-run-failed'
-  | 'requested';
+  'unsupported' | 'session-creation-failed' | 'first-run-failed' | 'requested';
+
+export type GraphOptimizationLevel = 'disabled' | 'basic' | 'extended' | 'all';
 
 export interface SessionFallbackEvent {
   readonly from: Exclude<Device, 'auto'>;
@@ -31,15 +31,21 @@ export interface CreateSessionOptions {
   /** Threads for the WebAssembly provider; ignored by WebGPU. */
   readonly numThreads: number;
   readonly onFallback?: (event: SessionFallbackEvent) => void;
+  readonly onDiagnostic?: DiagnosticSink;
   /**
-   * Graph optimisation level.
+   * Graph optimisation level. Defaults to `all`, which is also ORT's default.
    *
-   * The published graph is already rewritten for the WebGPU provider, so extra
-   * optimisation passes mostly cost startup time. `disabled` is the default on
-   * that basis, but it is exposed because it is a benchmark question, not a
-   * settled one.
+   * This was `disabled` until a user reported the load hanging on "preparing
+   * the model". Turning optimisation off looks like a way to save startup
+   * time, and for a small graph it is. For this one it is the opposite: with
+   * no fusion the WebGPU provider compiles a separate compute pipeline for
+   * every one of the graph's thousands of nodes, synchronously, and the
+   * worker stops answering for minutes. Fusion is what keeps the pipeline
+   * count survivable, so it stays on.
    */
-  readonly graphOptimizationLevel?: 'disabled' | 'basic' | 'extended' | 'all';
+  readonly graphOptimizationLevel?: GraphOptimizationLevel;
+  /** Ask the runtime to log everything, at a real cost in speed. */
+  readonly debug?: boolean;
 }
 
 export interface SeparationSession {
@@ -66,14 +72,18 @@ export class SessionCreationError extends Error {
   }
 }
 
+export const DEFAULT_GRAPH_OPTIMIZATION_LEVEL: GraphOptimizationLevel = 'all';
+
 function buildSessionOptions(
   device: Exclude<Device, 'auto'>,
   options: CreateSessionOptions,
 ): ort.InferenceSession.SessionOptions {
   const base: ort.InferenceSession.SessionOptions = {
-    graphOptimizationLevel: options.graphOptimizationLevel ?? 'disabled',
+    graphOptimizationLevel: options.graphOptimizationLevel ?? DEFAULT_GRAPH_OPTIMIZATION_LEVEL,
     executionMode: 'sequential',
-    logSeverityLevel: 3,
+    // 0 is verbose, 3 is error. Verbose is the only way to see which operators
+    // the provider is placing and which kernels it is compiling.
+    logSeverityLevel: options.debug ? 0 : 3,
   };
 
   if (device === 'webgpu') {
@@ -120,6 +130,17 @@ export async function createSession(
 ): Promise<SeparationSession> {
   const candidates = candidateDevices(options.device);
   const failures: string[] = [];
+  const log = options.onDiagnostic;
+
+  log?.(
+    diagnostic('runtime', 'info', 'Creating the inference session', {
+      candidates: candidates.join(' → '),
+      weightBytes: weights.byteLength,
+      graphOptimizationLevel: options.graphOptimizationLevel ?? DEFAULT_GRAPH_OPTIMIZATION_LEVEL,
+      numThreads: options.numThreads,
+      debug: options.debug ?? false,
+    }),
+  );
 
   for (let i = 0; i < candidates.length; i++) {
     const device = candidates[i];
@@ -128,21 +149,53 @@ export async function createSession(
     if (device === 'webgpu' && !hasWebGpu()) {
       const detail = 'This browser does not expose the WebGPU API.';
       failures.push(`webgpu: ${detail}`);
+      log?.(diagnostic('gpu', 'warn', detail));
       if (!isLast) {
-        options.onFallback?.({ from: 'webgpu', to: candidates[i + 1], reason: 'unsupported', detail });
+        options.onFallback?.({
+          from: 'webgpu',
+          to: candidates[i + 1],
+          reason: 'unsupported',
+          detail,
+        });
       }
       continue;
     }
+
+    if (device === 'webgpu' && log) await describeAdapter(log);
+
+    const startedAt = performance.now();
+    log?.(
+      diagnostic('runtime', 'info', `Compiling the graph for ${device}`, {
+        note:
+          device === 'webgpu'
+            ? 'The worker cannot report progress while this runs — a gap in the heartbeat is expected.'
+            : 'Single call into the runtime; no progress is available until it returns.',
+      }),
+    );
 
     try {
       const session = await ort.InferenceSession.create(
         weights,
         buildSessionOptions(device, options),
       );
+      log?.(
+        diagnostic('runtime', 'info', `Session created on ${device}`, {
+          ms: Math.round(performance.now() - startedAt),
+          inputs: session.inputNames.join(','),
+          outputs: session.outputNames.join(','),
+        }),
+      );
+      if (device === 'webgpu' && log) void watchGpuDevice(log);
       return wrapSession(session, contract, device, options, candidates.slice(i + 1), weights);
     } catch (error) {
       const detail = describe(error);
       failures.push(`${device}: ${detail}`);
+      log?.(
+        diagnostic('runtime', 'error', `Session creation failed on ${device}`, {
+          ms: Math.round(performance.now() - startedAt),
+          detail,
+        }),
+      );
       if (!isLast) {
         options.onFallback?.({
           from: device,
@@ -161,6 +214,82 @@ export async function createSession(
 
 function hasWebGpu(): boolean {
   return typeof navigator !== 'undefined' && 'gpu' in navigator && Boolean(navigator.gpu);
+}
+
+/**
+ * Record what the GPU actually is, before asking it to do anything.
+ *
+ * When a load stalls, the first question is always which adapter and which
+ * driver — and a software adapter or a 128 MB storage-buffer limit explains
+ * most of what follows. Requesting an adapter is cheap and does not consume a
+ * device, so this costs nothing and is worth having in every log.
+ */
+async function describeAdapter(log: DiagnosticSink): Promise<void> {
+  try {
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) {
+      log(diagnostic('gpu', 'warn', 'No WebGPU adapter was granted'));
+      return;
+    }
+    const info = (adapter as { info?: GPUAdapterInfo }).info;
+    const data: DiagnosticData = {
+      vendor: info?.vendor || null,
+      architecture: info?.architecture || null,
+      description: info?.description || null,
+      fallback: (adapter as { isFallbackAdapter?: boolean }).isFallbackAdapter ?? false,
+      shaderF16: adapter.features.has('shader-f16'),
+      maxBufferMB: Math.round((adapter.limits.maxBufferSize ?? 0) / 1e6),
+      maxStorageBindingMB: Math.round((adapter.limits.maxStorageBufferBindingSize ?? 0) / 1e6),
+      maxComputeInvocations: adapter.limits.maxComputeInvocationsPerWorkgroup ?? null,
+    };
+    log(diagnostic('gpu', 'info', 'WebGPU adapter', data));
+  } catch (error) {
+    log(diagnostic('gpu', 'warn', `Could not describe the adapter: ${describe(error)}`));
+  }
+}
+
+/**
+ * Watch the device the runtime ended up with.
+ *
+ * A lost device is the failure mode that produces no exception at all: work
+ * queued against it silently never completes, which from the outside is
+ * indistinguishable from a very slow compile. ORT exposes its own device, so
+ * the loss can be observed rather than inferred — and an uncaptured error is
+ * usually the last thing to happen before it.
+ *
+ * Attached after creation and never awaited, because both events may never
+ * fire and a run must not wait on them.
+ */
+async function watchGpuDevice(log: DiagnosticSink): Promise<void> {
+  try {
+    const device = (await ort.env.webgpu.device) as GPUDevice | undefined;
+    if (!device) return;
+
+    log(
+      diagnostic('gpu', 'info', 'Runtime device acquired', {
+        label: device.label || null,
+        shaderF16: device.features.has('shader-f16'),
+        maxBufferMB: Math.round((device.limits.maxBufferSize ?? 0) / 1e6),
+        maxStorageBindingMB: Math.round((device.limits.maxStorageBufferBindingSize ?? 0) / 1e6),
+      }),
+    );
+
+    device.addEventListener('uncapturederror', (event) => {
+      const detail = (event as GPUUncapturedErrorEvent).error;
+      log(diagnostic('gpu', 'error', `Uncaptured GPU error: ${detail.message}`));
+    });
+
+    void device.lost.then((info) => {
+      log(
+        diagnostic('gpu', 'error', 'The GPU device was lost', {
+          reason: info.reason ?? null,
+          message: info.message || null,
+        }),
+      );
+    });
+  } catch (error) {
+    log(diagnostic('gpu', 'debug', `Device not observable: ${describe(error)}`));
+  }
 }
 
 /**
@@ -229,6 +358,16 @@ function wrapSession(
 
         const detail = describe(error);
         const next = fallbackRemaining[0];
+        options.onDiagnostic?.(
+          diagnostic(
+            'runtime',
+            'error',
+            `First run failed on ${activeDevice}, retrying on ${next}`,
+            {
+              detail,
+            },
+          ),
+        );
         options.onFallback?.({
           from: activeDevice,
           to: next,

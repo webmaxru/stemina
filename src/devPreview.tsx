@@ -11,6 +11,7 @@ import './ui/tokens.css';
 import { App } from './App';
 import { useSession } from './state/sessionStore';
 import { useSlice } from './state/sliceStore';
+import { useDiagnostics } from './state/diagnosticsStore';
 import { computePeaks } from './audio/peaks';
 
 /**
@@ -38,7 +39,89 @@ function part(seed: number): Float32Array {
   return out;
 }
 
+/** A plausible tape, including the long silence that is the whole point. */
+function seedDiagnostics(stageElapsedMs: number): void {
+  const now = Date.now();
+  const at = (msAgo: number) => now - msAgo;
+  const total = stageElapsedMs + 38_000;
+  const record = useDiagnostics.getState().record;
+
+  for (const entry of [
+    { at: at(total), source: 'app', level: 'info', message: 'Load requested' },
+    {
+      at: at(total - 60),
+      source: 'engine',
+      level: 'info',
+      message: 'Engine starting',
+      data: { ort: '1.27.0', cores: 16, isolated: true, webgpu: true },
+    },
+    {
+      at: at(total - 240),
+      source: 'gpu',
+      level: 'info',
+      message: 'Adapter',
+      data: { vendor: 'nvidia', architecture: 'ada', shaderF16: true, maxBufferMB: 2048 },
+    },
+    { at: at(total - 500), source: 'cache', level: 'info', message: 'Weights are cached' },
+    {
+      at: at(total - 34_800),
+      source: 'engine',
+      level: 'info',
+      message: 'Weights ready',
+      data: { bytes: 352778874, ms: 34300, cached: true, heapMB: 412 },
+    },
+    {
+      at: at(stageElapsedMs),
+      source: 'runtime',
+      level: 'info',
+      message: 'Compiling the graph for webgpu',
+      data: { optimization: 'all', note: 'the worker cannot report progress during this' },
+    },
+  ] as const) {
+    record(entry);
+  }
+}
+
 async function main(): Promise<void> {
+  const want = new URLSearchParams(location.search);
+
+  // The stall, staged. Loading is the one screen that cannot be reached
+  // without the real 700 MB model and a real GPU, and it is the screen this
+  // whole diagnostics pass exists for — so it gets its own seed.
+  if (want.get('view') === 'loading') {
+    const stageElapsedMs = Number(want.get('stage') ?? 154_000);
+    // In a real stall these agree: a blocked worker stops beating and stops
+    // logging at the same instant.
+    const sinceUpdateMs = Number(want.get('silent') ?? stageElapsedMs);
+    seedDiagnostics(stageElapsedMs);
+    useSession.setState({
+      phase: 'loading',
+      track: {
+        name: 'nightshift.mp3',
+        sizeBytes: 7_340_032,
+        durationSeconds: LENGTH / RATE,
+        sourceSampleRate: 48000,
+        sourceChannels: 2,
+        resampled: true,
+      },
+      load: {
+        stage: 'compiling',
+        message: 'Building the model into shaders for this device.',
+        download: null,
+        elapsedMs: stageElapsedMs + 38_000,
+        stageElapsedMs,
+        sinceUpdateMs,
+      },
+    });
+    createRoot(document.getElementById('root')!).render(<App />);
+    if (want.has('open')) {
+      setTimeout(() => {
+        document.querySelector<HTMLButtonElement>('[aria-controls="diagnostics-tape"]')?.click();
+      }, 300);
+    }
+    return;
+  }
+
   const ids: readonly StemId[] = ['bass', 'drums', 'other', 'vocals', 'guitar', 'piano'];
   const sink = new MemoryStemSink();
   await sink.begin(ids, LENGTH, RATE);
@@ -79,7 +162,6 @@ async function main(): Promise<void> {
 
   // Drive the harness from the query string so a headless screenshot can reach
   // states that normally need a pointer.
-  const want = new URLSearchParams(location.search);
   if (want.get('view') === 'slice') {
     setTimeout(() => {
       const tab = [...document.querySelectorAll('button')].find(

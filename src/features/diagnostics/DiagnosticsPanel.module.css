@@ -1,0 +1,262 @@
+/*
+ * The tape.
+ *
+ * A log rendered as a strip chart rather than a console: a fixed time gutter
+ * on the left with a hairline running down it, and every entry hung off that
+ * line. The silences between entries are drawn, because on this app's worst
+ * failure the silence is the finding.
+ */
+
+.panel {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel-sunk);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+  padding-right: var(--s3);
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex: none;
+  padding: var(--s2) var(--s3);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  color: var(--bone-dim);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.toggle:hover {
+  color: var(--bone);
+}
+
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius-sm);
+  line-height: 1;
+  font-size: var(--text-xs);
+}
+
+.toggleLabel {
+  font-weight: 500;
+}
+
+.count {
+  color: var(--bone-faint);
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+}
+
+.tape {
+  list-style: none;
+  margin: 0;
+  padding: var(--s2) 0;
+  max-height: 20rem;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-top: 1px solid var(--rule);
+  background: var(--ink);
+}
+
+.tape > li {
+  position: relative;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 5.5rem 3rem 1fr;
+  gap: var(--s2);
+  align-items: baseline;
+  padding: 1px var(--s3) 1px 0;
+  border-left: 2px solid transparent;
+}
+
+/* Only the two levels that mean something get a marker. Errors take the record
+   lamp because an error is the one thing here worth interrupting for. */
+.levelWarn {
+  border-left-color: var(--rule-bright);
+}
+
+.levelInfo {
+  border-left-color: transparent;
+}
+
+.levelError {
+  border-left-color: var(--live);
+  background: rgba(255, 77, 20, 0.04);
+}
+
+.levelDebug .message {
+  color: var(--bone-faint);
+}
+
+.time {
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+  text-align: right;
+  border-right: 1px solid var(--rule);
+  padding-right: var(--s2);
+}
+
+.source {
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+.message {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--bone-dim);
+  overflow-wrap: anywhere;
+}
+
+.levelError .message {
+  color: var(--bone);
+}
+
+.data {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+}
+
+.pair {
+  display: inline-block;
+  margin-right: var(--s3);
+  white-space: nowrap;
+}
+
+.key {
+  color: var(--rule-bright);
+}
+
+.key::after {
+  content: '=';
+  color: var(--rule-bright);
+}
+
+/* The silence. Drawn at the same width as the time gutter so it reads as part
+   of the same ruler rather than as a message. */
+.gap {
+  display: grid;
+  grid-template-columns: 5.5rem 3rem 1fr;
+  gap: var(--s2);
+  align-items: center;
+  padding: var(--s1) var(--s3) var(--s1) 0;
+}
+
+.gapTime {
+  font-size: var(--text-xs);
+  color: var(--bone-dim);
+  text-align: right;
+  border-right: 1px solid var(--rule);
+  padding-right: var(--s2);
+}
+
+.gapRule {
+  height: 1px;
+  background: repeating-linear-gradient(to right, var(--rule-bright) 0 3px, transparent 3px 6px);
+}
+
+.gapLabel {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+/* The gap that has not closed yet. This is the running state — the one thing
+   on the tape still happening — so it is the one thing here allowed the
+   record lamp. */
+.gapOpen .gapLabel,
+.gapOpen .gapTime {
+  color: var(--live);
+}
+
+.gapOpen .gapRule {
+  background: repeating-linear-gradient(to right, rgb(255 77 20 / 55%) 0 3px, transparent 3px 6px);
+  animation: gapCrawl 1.6s linear infinite;
+}
+
+@keyframes gapCrawl {
+  to {
+    background-position: 6px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gapOpen .gapRule {
+    animation: none;
+  }
+}
+
+.empty {
+  padding: var(--s3);
+  font-size: var(--text-sm);
+  color: var(--bone-faint);
+}
+
+.truncated {
+  padding: var(--s2) var(--s3);
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+  border-top: 1px solid var(--rule);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3);
+  border-top: 1px solid var(--rule);
+}
+
+.debug {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+  color: var(--bone-dim);
+  cursor: pointer;
+}
+
+.debug input {
+  accent-color: var(--live);
+}
+
+.debugNote {
+  flex: 1 1 16rem;
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+}

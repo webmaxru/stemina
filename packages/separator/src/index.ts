@@ -96,9 +96,27 @@ export {
 
 export {
   SessionCreationError,
+  DEFAULT_GRAPH_OPTIMIZATION_LEVEL,
+  type GraphOptimizationLevel,
   type SessionFallbackEvent,
   type SessionFallbackReason,
 } from './runtime/session';
+
+export {
+  diagnostic,
+  DiagnosticLog,
+  formatDiagnostics,
+  formatEntry,
+  formatOffset,
+  type DiagnosticData,
+  type DiagnosticEntry,
+  type DiagnosticLevel,
+  type DiagnosticSink,
+  type DiagnosticSource,
+  type DiagnosticValue,
+} from './diagnostics';
+
+export type { LoadTimings } from './workers/protocol';
 
 export { ForwardStft, reflectIndex } from './dsp/stft';
 export { InverseStft } from './dsp/istft';

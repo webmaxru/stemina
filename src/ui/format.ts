@@ -81,6 +81,36 @@ export function formatSampleRate(hz: number): string {
   return `${(hz / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
 }
 
+/**
+ * A stopwatch reading, from milliseconds.
+ *
+ * Always shows minutes, even at four seconds, because the number people watch
+ * during a long load is one that grows past a minute — and a display that
+ * changes shape at 0:60 makes a slow operation feel like a broken one.
+ */
+export function formatElapsed(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return '0:00';
+  const total = Math.floor(ms / 1000);
+  return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, '0')}`;
+}
+
+/** "4s ago", for the age of the last heartbeat. */
+export function formatAge(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) return '—';
+  if (ms < 1500) return 'just now';
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s ago`;
+  return `${formatElapsed(ms)} ago`;
+}
+
+/** The same span without the "ago", for use mid-sentence. */
+export function formatSpan(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) return '—';
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  return formatElapsed(ms);
+}
+
 export function formatDecibels(amplitude: number): string {
   if (amplitude <= 0) return '−∞ dB';
   const db = 20 * Math.log10(amplitude);

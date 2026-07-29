@@ -135,6 +135,26 @@ Four decisions worth reading before changing things:
 Contributor notes, including every gotcha that cost time, are in
 [`.github/copilot-instructions.md`](.github/copilot-instructions.md).
 
+## When it looks stuck
+
+The first run on a device has to build the model into shaders for your GPU.
+That step occupies the engine completely — it cannot report progress while it
+happens, and on some machines it takes several minutes.
+
+The Preparing screen shows what it can: how long the current step has run, and
+how long since the engine last replied. Below it, **What's happening** is the
+full record — every step, timed, including the silences, which are drawn as
+dashed rules so a long pause is visible rather than merely felt. **Copy log**
+puts the whole thing on the clipboard with your browser and device details
+attached; there is no server to send it to, so that clipboard is the report.
+
+If it is still building after 45 seconds, a **Switch to WebAssembly** button
+appears. Some drivers never finish shader compilation. WebAssembly skips it
+entirely — much slower to run, but it starts.
+
+Add `#debug` to the URL to make the runtime log everything it does. It costs
+speed and applies from the next run, and it stays on until you turn it off.
+
 ## Requirements
 
 - A browser with WebGPU for reasonable speed; anything with WebAssembly SIMD

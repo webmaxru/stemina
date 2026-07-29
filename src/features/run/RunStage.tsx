@@ -1,14 +1,18 @@
 import { useSession } from '../../state/sessionStore';
+import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import { BandLadder } from '../../ui/BandLadder';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Panel';
 import {
+  formatAge,
   formatBytes,
   formatDuration,
+  formatElapsed,
   formatEta,
   formatPercent,
   formatRate,
   formatRealtimeFactor,
+  formatSpan,
 } from '../../ui/format';
 import styles from './RunStage.module.css';
 
@@ -22,7 +26,19 @@ import styles from './RunStage.module.css';
  *
  * Every number shown here is measured, not guessed. If the ETA is not known
  * yet it says so rather than inventing one.
+ *
+ * Loading is the harder half. Building the model into shaders occupies the
+ * engine's worker completely, so during it there is genuinely no progress to
+ * report — only elapsed time, and how long the engine has been silent. Both
+ * are shown, because the alternative is a bar that sweeps forever and gives a
+ * user no way to tell a slow machine from a broken one.
  */
+
+/** After this long compiling, offer a way out rather than only reassurance. */
+const PATIENCE_MS = 45_000;
+
+/** Beyond this, silence from the worker is worth naming as a warning. */
+const SILENCE_MS = 6_000;
 
 export function RunStage() {
   const phase = useSession((state) => state.phase);
@@ -30,11 +46,19 @@ export function RunStage() {
   const progress = useSession((state) => state.progress);
   const notice = useSession((state) => state.fallbackNotice);
   const cancel = useSession((state) => state.cancel);
+  const retryOn = useSession((state) => state.retryOn);
+  const device = useSession((state) => state.settings.device);
   const track = useSession((state) => state.track);
 
-  const downloading = phase === 'loading';
-  const fraction = downloading ? (load?.download?.fraction ?? 0) : (progress?.fraction ?? 0);
-  const indeterminate = downloading && !load?.download;
+  const loading = phase === 'loading';
+  const fraction = loading ? (load?.download?.fraction ?? 0) : (progress?.fraction ?? 0);
+  const indeterminate = loading && !load?.download;
+
+  const stage = load?.stage ?? 'probing';
+  const building = loading && (stage === 'compiling' || stage === 'warming');
+  const silent = load?.sinceUpdateMs !== null && (load?.sinceUpdateMs ?? 0) > SILENCE_MS;
+  const patienceSpent = building && (load?.stageElapsedMs ?? 0) > PATIENCE_MS;
+  const canFallBack = patienceSpent && device !== 'wasm';
 
   return (
     <div className={styles.wrap}>
@@ -49,18 +73,30 @@ export function RunStage() {
       </div>
 
       <div className={styles.body}>
-        <span className="eyebrow">{downloading ? 'Preparing' : 'Separating'}</span>
+        <span className="eyebrow">{loading ? 'Preparing' : 'Separating'}</span>
 
         <h1 className={styles.stage}>
-          {downloading
+          {loading
             ? (load?.message ?? 'Loading the model')
             : `Pulling ${track?.name ?? 'the track'} apart`}
         </h1>
 
-        {!downloading && progress && (
+        {!loading && progress && (
           <div className={styles.counter}>
             <span className={styles.counterMain}>{formatDuration(progress.secondsProcessed)}</span>
             <span className={styles.counterTotal}>of {formatDuration(progress.secondsTotal)}</span>
+          </div>
+        )}
+
+        {/* During the compile there is no fraction to show, so the elapsed
+            clock takes the counter's place. It is the only honest number
+            available and it is the one being asked about. */}
+        {loading && building && (
+          <div className={styles.counter}>
+            <span className={styles.counterMain}>{formatElapsed(load?.stageElapsedMs ?? 0)}</span>
+            <span className={styles.counterTotal}>
+              in this step · {formatElapsed(load?.elapsedMs ?? 0)} total
+            </span>
           </div>
         )}
 
@@ -77,12 +113,14 @@ export function RunStage() {
           />
         </div>
 
-        {downloading ? (
+        {loading ? (
           <>
-            <p className={styles.detail}>
-              The model is fetched once and kept on this device. If the connection drops, the
-              download picks up where it stopped rather than starting over.
+            <p className={styles.detail} aria-live="polite">
+              {building
+                ? 'The model is being turned into shaders for this machine. The engine cannot answer while it does that, so nothing here will move until it finishes — the first time on a device this can take several minutes.'
+                : 'The model is fetched once and kept on this device. If the connection drops, the download picks up where it stopped rather than starting over.'}
             </p>
+
             {load?.download && (
               <div className={styles.readouts}>
                 <Field label="Downloaded">
@@ -90,6 +128,42 @@ export function RunStage() {
                 </Field>
                 <Field label="Speed">{formatRate(load.download.bytesPerSecond ?? 0)}</Field>
                 <Field label="Remaining">{formatEta(load.download.secondsRemaining)}</Field>
+              </div>
+            )}
+
+            {building && (
+              <div className={styles.readouts}>
+                <Field label="Step">
+                  {stage === 'warming' ? 'First pass' : 'Building shaders'}
+                </Field>
+                <Field label="Elapsed">{formatElapsed(load?.stageElapsedMs ?? 0)}</Field>
+                <Field
+                  label="Engine replied"
+                  title="The engine beats once a second while it is free. A long gap means it is inside a single call, not that it has stopped."
+                >
+                  {formatAge(load?.sinceUpdateMs ?? null)}
+                </Field>
+              </div>
+            )}
+
+            {building && silent && (
+              <p className={styles.working} role="status">
+                The engine has been inside a single call for{' '}
+                {formatSpan(load?.sinceUpdateMs ?? null)}. That is expected while shaders compile —
+                it is working, not frozen.
+              </p>
+            )}
+
+            {canFallBack && (
+              <div className={styles.escape}>
+                <p className={styles.detail}>
+                  Still building after {formatElapsed(load?.stageElapsedMs ?? 0)}. Some drivers
+                  never finish this. WebAssembly skips shader compilation entirely — much slower to
+                  run, but it starts.
+                </p>
+                <Button variant="primary" size="sm" onClick={() => void retryOn('wasm')}>
+                  Switch to WebAssembly
+                </Button>
               </div>
             )}
           </>
@@ -122,6 +196,8 @@ export function RunStage() {
           </Button>
           <span className={styles.detail}>You can leave this tab open in the background.</span>
         </div>
+
+        <DiagnosticsPanel />
       </div>
     </div>
   );

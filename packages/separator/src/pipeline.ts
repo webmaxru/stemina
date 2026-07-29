@@ -3,6 +3,7 @@ import type { Device, ModelContract, ModelDtype, StemId } from './contract';
 import { specTensorLength } from './contract';
 import { evictAll, inspectCache, type DownloadProgress } from './cache/modelCache';
 import { isOpfsAvailable } from './cache/opfs';
+import { diagnostic, type DiagnosticEntry, type DiagnosticSink } from './diagnostics';
 import { DEFAULT_MODEL_ID, getModel } from './registry';
 import { runSeparation, type SeparationProgress } from './scheduler';
 import { MemoryStemSink } from './sink/memoryStemSink';
@@ -14,9 +15,10 @@ import type {
   EngineEvent,
   EngineRequest,
   EngineResponse,
+  LoadTimings,
 } from './workers/protocol';
 import { createWorkerClient, type WorkerClient } from './workers/rpc';
-import type { SessionFallbackEvent } from './runtime/session';
+import type { GraphOptimizationLevel, SessionFallbackEvent } from './runtime/session';
 
 /**
  * The public entry point, shaped as an `audio-to-audio` pipeline.
@@ -31,12 +33,27 @@ import type { SessionFallbackEvent } from './runtime/session';
 
 export type PipelineTask = 'audio-to-audio';
 
-export type LoadStage = 'probing' | 'downloading' | 'compiling' | 'ready';
+export type LoadStage = 'probing' | 'downloading' | 'compiling' | 'warming' | 'ready';
 
 export interface LoadProgress {
   readonly stage: LoadStage;
   readonly download: DownloadProgress | null;
   readonly message: string;
+  /** Milliseconds since `pipeline()` was called. */
+  readonly elapsedMs: number;
+  /** Milliseconds since this stage began. */
+  readonly stageElapsedMs: number;
+  /**
+   * Milliseconds since the engine worker last said anything, or null before
+   * it has said anything at all.
+   *
+   * This is the number that distinguishes slow from stuck. The worker beats
+   * once a second while it loads; compiling the graph blocks its event loop,
+   * so a growing value here means the runtime is inside a synchronous call
+   * and has been for that long. It is measured on the main thread precisely
+   * because the worker cannot measure it about itself.
+   */
+  readonly sinceUpdateMs: number | null;
 }
 
 export interface PipelineOptions {
@@ -45,8 +62,16 @@ export interface PipelineOptions {
   /** Named to match the Transformers.js option of the same purpose. */
   readonly progress_callback?: (progress: LoadProgress) => void;
   readonly onFallback?: (event: SessionFallbackEvent) => void;
+  /** Every timestamped thing the engine has to say about this load. */
+  readonly onDiagnostic?: DiagnosticSink;
   /** Ignore any cached copy and fetch the weights again. */
   readonly forceRefresh?: boolean;
+  /** Turn on verbose runtime logging. Slower, and worth it when something is wrong. */
+  readonly debug?: boolean;
+  /** Override the graph optimisation level. See `CreateSessionOptions`. */
+  readonly graphOptimizationLevel?: GraphOptimizationLevel;
+  /** Run one silent chunk before reporting ready. Defaults to true. */
+  readonly warmup?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -92,6 +117,11 @@ export interface AudioToAudioPipeline {
   readonly ortVersion: string;
   readonly numThreads: number;
   readonly capabilities: CapabilityReport;
+  /** What loading actually cost, phase by phase. */
+  readonly timings: LoadTimings;
+  readonly graphOptimizationLevel: GraphOptimizationLevel;
+  /** The GPU the runtime chose, when it chose one. */
+  readonly adapter: string | null;
   separate(input: SeparateInput, options?: SeparateOptions): Promise<SeparationResult>;
   /**
    * Push one segment's spectra straight through the graph.
@@ -131,6 +161,18 @@ function spawnEngineWorker(): WorkerClient<EngineRequest, EngineResponse, Engine
   );
 }
 
+/**
+ * How often the page recomputes elapsed time during a load.
+ *
+ * Deliberately on the main thread. The worker cannot tell you it has been
+ * blocked for four minutes, because being blocked is exactly what stops it
+ * from telling you anything.
+ */
+const LOAD_TICK_MS = 500;
+
+/** How long a shutdown waits for a polite answer before killing the worker. */
+const DISPOSE_TIMEOUT_MS = 750;
+
 function stageMessage(stage: LoadStage, download: DownloadProgress | null): string {
   switch (stage) {
     case 'probing':
@@ -140,7 +182,9 @@ function stageMessage(stage: LoadStage, download: DownloadProgress | null): stri
         ? 'Resuming the model download where it left off…'
         : 'Downloading the separation model…';
     case 'compiling':
-      return 'Preparing the model for your GPU. This takes a moment the first time.';
+      return 'Building the model into shaders for this device.';
+    case 'warming':
+      return 'Running the first pass to finish building the shaders.';
     case 'ready':
       return 'Ready.';
   }
@@ -162,11 +206,65 @@ export async function pipeline(
   }
 
   const contract = getModel(model);
-  const report = (stage: LoadStage, download: DownloadProgress | null): void =>
-    options.progress_callback?.({ stage, download, message: stageMessage(stage, download) });
+  const loadStartedAt = performance.now();
+  const emit: DiagnosticSink = (entry: DiagnosticEntry) => options.onDiagnostic?.(entry);
+
+  /* The load's own view of itself, kept on the main thread so it stays true
+     while the worker is blocked. */
+  let stage: LoadStage = 'probing';
+  let stageStartedAt = loadStartedAt;
+  let download: DownloadProgress | null = null;
+  let lastWorkerSignalAt: number | null = null;
+
+  const publish = (): void => {
+    if (!options.progress_callback) return;
+    const now = performance.now();
+    options.progress_callback({
+      stage,
+      download,
+      message: stageMessage(stage, download),
+      elapsedMs: Math.round(now - loadStartedAt),
+      stageElapsedMs: Math.round(now - stageStartedAt),
+      sinceUpdateMs: lastWorkerSignalAt === null ? null : Math.round(now - lastWorkerSignalAt),
+    });
+  };
+
+  const report = (next: LoadStage, nextDownload: DownloadProgress | null): void => {
+    if (next !== stage) {
+      stage = next;
+      stageStartedAt = performance.now();
+    }
+    download = nextDownload;
+    publish();
+  };
+
+  emit(
+    diagnostic('app', 'info', 'Load requested', {
+      model: contract.id,
+      device: options.device ?? 'auto',
+      dtype: options.dtype ?? 'auto',
+      debug: options.debug ?? false,
+    }),
+  );
 
   report('probing', null);
   const capabilities = await detectCapabilities();
+  emit(
+    diagnostic('app', capabilities.usable ? 'info' : 'error', capabilities.summary, {
+      preferred: capabilities.preferredDevice,
+      webgpu: capabilities.webgpu.available,
+      shaderF16: capabilities.webgpu.f16,
+      adapter: capabilities.webgpu.adapterLabel,
+      crossOriginIsolated: capabilities.wasm.crossOriginIsolated,
+      threads: capabilities.wasm.suggestedThreads,
+      simd: capabilities.wasm.simd,
+      opfs: capabilities.storage.opfs,
+      quotaMB:
+        capabilities.storage.quotaBytes === null
+          ? null
+          : Math.round(capabilities.storage.quotaBytes / 1e6),
+    }),
+  );
   if (!capabilities.usable) {
     throw new Error(capabilities.summary);
   }
@@ -179,18 +277,38 @@ export async function pipeline(
   const inverseDsp = spawnDspWorker();
 
   const unsubscribe = engine.subscribe((event) => {
+    lastWorkerSignalAt = performance.now();
     switch (event.kind) {
       case 'download':
         report('downloading', event.progress);
         break;
       case 'stage':
-        report(event.stage === 'downloading' ? 'downloading' : 'compiling', null);
+        report(event.stage, null);
+        break;
+      case 'heartbeat':
+        publish();
+        break;
+      case 'diagnostic':
+        emit(event.entry);
         break;
       case 'fallback':
+        emit(
+          diagnostic(
+            'runtime',
+            'warn',
+            `Falling back from ${event.event.from} to ${event.event.to}`,
+            {
+              reason: event.event.reason,
+              detail: event.event.detail,
+            },
+          ),
+        );
         options.onFallback?.(event.event);
         break;
     }
   });
+
+  const ticker = setInterval(publish, LOAD_TICK_MS);
 
   let ready: EngineResponse;
   const cancelLoad = (): void => {
@@ -201,21 +319,43 @@ export async function pipeline(
     options.signal?.throwIfAborted();
     options.signal?.addEventListener('abort', cancelLoad, { once: true });
 
-    ready = await engine.request({
-      kind: 'init',
-      contract,
-      dtype,
-      device: options.device ?? 'auto',
-      capability: capabilities,
-      ...(options.forceRefresh ? { forceRefresh: true } : {}),
-    });
+    // Raced against the signal, not merely cancelled by it. Compiling the
+    // graph blocks the worker's event loop, so a `cancel` message sits
+    // unread and the init reply never comes; without this race, stopping a
+    // slow load would hang exactly as badly as the load itself. Whoever
+    // catches the rejection terminates the worker, which is what actually
+    // stops it.
+    ready = await Promise.race([
+      engine.request({
+        kind: 'init',
+        contract,
+        dtype,
+        device: options.device ?? 'auto',
+        capability: capabilities,
+        ...(options.forceRefresh ? { forceRefresh: true } : {}),
+        ...(options.debug ? { debug: true } : {}),
+        ...(options.graphOptimizationLevel
+          ? { graphOptimizationLevel: options.graphOptimizationLevel }
+          : {}),
+        ...(options.warmup === false ? { warmup: false } : {}),
+      }),
+      abortRejection(options.signal),
+    ]);
   } catch (error) {
+    emit(
+      diagnostic('app', 'error', 'Load failed', {
+        stage,
+        elapsedMs: Math.round(performance.now() - loadStartedAt),
+        detail: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      }),
+    );
     unsubscribe();
     engine.terminate();
     forwardDsp.terminate();
     inverseDsp.terminate();
     throw error;
   } finally {
+    clearInterval(ticker);
     options.signal?.removeEventListener('abort', cancelLoad);
   }
 
@@ -224,6 +364,19 @@ export async function pipeline(
   }
 
   report('ready', null);
+  emit(
+    diagnostic('app', 'info', `Engine ready on ${ready.device}`, {
+      totalMs: ready.timings.totalMs,
+      weightsMs: ready.timings.weightsMs,
+      compileMs: ready.timings.compileMs,
+      warmupMs: ready.timings.warmupMs,
+      cached: ready.timings.cached,
+      ort: ready.ortVersion,
+      threads: ready.numThreads,
+      graphOptimizationLevel: ready.graphOptimizationLevel,
+      adapter: ready.adapter,
+    }),
+  );
 
   return {
     model: contract,
@@ -232,6 +385,9 @@ export async function pipeline(
     ortVersion: ready.ortVersion,
     numThreads: ready.numThreads,
     capabilities,
+    timings: ready.timings,
+    graphOptimizationLevel: ready.graphOptimizationLevel,
+    adapter: ready.adapter,
 
     async separate(input, separateOptions = {}) {
       if (input.sampleRate !== contract.sampleRate) {
@@ -246,6 +402,15 @@ export async function pipeline(
         selected.map((index) => contract.stems[index]),
         input.lengthSamples,
         input.sampleRate,
+      );
+
+      emit(
+        diagnostic('app', 'info', 'Separation started', {
+          seconds: Math.round(input.lengthSamples / input.sampleRate),
+          overlap: separateOptions.overlap ?? 0.25,
+          stems: selected.map((index) => contract.stems[index]).join(','),
+          sink: sink.constructor.name,
+        }),
       );
 
       const startedAt = performance.now();
@@ -267,9 +432,21 @@ export async function pipeline(
           ...(separateOptions.onProgress ? { onProgress: separateOptions.onProgress } : {}),
         });
       } catch (error) {
+        emit(
+          diagnostic('app', 'error', 'Separation failed', {
+            ms: Math.round(performance.now() - startedAt),
+            detail: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+          }),
+        );
         await sink.dispose();
         throw error;
       }
+
+      emit(
+        diagnostic('app', 'info', 'Separation complete', {
+          ms: Math.round(performance.now() - startedAt),
+        }),
+      );
 
       return {
         stems: await sink.finish(),
@@ -304,12 +481,39 @@ export async function pipeline(
 
     async dispose() {
       unsubscribe();
-      await engine.request({ kind: 'dispose' }).catch(() => undefined);
+      // A worker blocked inside the runtime will not answer a dispose, and a
+      // page being closed cannot wait for one. Ask, briefly, then kill it —
+      // `terminate()` is the only thing that reliably stops a blocked worker.
+      await Promise.race([
+        engine.request({ kind: 'dispose' }).catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, DISPOSE_TIMEOUT_MS)),
+      ]);
       engine.terminate();
       forwardDsp.terminate();
       inverseDsp.terminate();
     },
   };
+}
+
+/**
+ * A promise that only ever rejects, when the signal fires.
+ *
+ * Never resolves, so it is safe to race against real work: the winner is
+ * always either the work finishing or the caller giving up.
+ */
+function abortRejection(signal: AbortSignal | undefined): Promise<never> {
+  return new Promise<never>((_resolve, reject) => {
+    if (!signal) return;
+    if (signal.aborted) {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    signal.addEventListener(
+      'abort',
+      () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError')),
+      { once: true },
+    );
+  });
 }
 
 function resolveStems(contract: ModelContract, requested?: readonly StemId[]): number[] {

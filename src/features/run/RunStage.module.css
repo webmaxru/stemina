@@ -90,6 +90,26 @@
   line-height: 1.5;
 }
 
+/* Reassurance, not alarm: a quiet rule rather than the record lamp, because
+   "this is normal" should not look like "this is broken". */
+.working {
+  font-size: var(--text-sm);
+  color: var(--bone-dim);
+  border-left: 1px solid var(--rule-bright);
+  padding-left: var(--s3);
+  line-height: 1.5;
+}
+
+.escape {
+  display: grid;
+  gap: var(--s3);
+  justify-items: start;
+  padding: var(--s4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
 .actions {
   display: flex;
   gap: var(--s3);

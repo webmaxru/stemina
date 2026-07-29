@@ -1,7 +1,8 @@
 import type { CapabilityReport } from '../capability';
 import type { Device, ModelContract, ModelDtype, StftParams } from '../contract';
 import type { DownloadProgress } from '../cache/modelCache';
-import type { SessionFallbackEvent } from '../runtime/session';
+import type { DiagnosticEntry } from '../diagnostics';
+import type { GraphOptimizationLevel, SessionFallbackEvent } from '../runtime/session';
 
 /**
  * Message contracts for the two background workers.
@@ -71,6 +72,21 @@ export interface EngineInitRequest {
   readonly device: Device;
   readonly capability: CapabilityReport;
   readonly forceRefresh?: boolean;
+  /**
+   * Turn on verbose runtime logging and forward the runtime's own console
+   * output as diagnostics. Off by default because ORT's verbose mode is
+   * thousands of lines and measurably slows session creation.
+   */
+  readonly debug?: boolean;
+  readonly graphOptimizationLevel?: GraphOptimizationLevel;
+  /**
+   * Push one silent chunk through the graph before reporting readiness.
+   *
+   * The WebGPU provider defers much of its shader compilation to the first
+   * dispatch, so without this the load looks finished and the first real
+   * segment takes minutes. Defaults to on.
+   */
+  readonly warmup?: boolean;
 }
 
 export interface EngineRunRequest {
@@ -95,16 +111,28 @@ export interface EngineCancelRequest {
 }
 
 export type EngineRequest =
-  | EngineInitRequest
-  | EngineRunRequest
-  | EngineDisposeRequest
-  | EngineCancelRequest;
+  EngineInitRequest | EngineRunRequest | EngineDisposeRequest | EngineCancelRequest;
 
 export interface EngineInitResponse {
   readonly kind: 'init';
   readonly device: Exclude<Device, 'auto'>;
   readonly ortVersion: string;
   readonly numThreads: number;
+  /** Wall-clock milliseconds spent in each phase of loading. */
+  readonly timings: LoadTimings;
+  readonly graphOptimizationLevel: GraphOptimizationLevel;
+  /** GPU description, when one was actually used. */
+  readonly adapter: string | null;
+}
+
+export interface LoadTimings {
+  readonly weightsMs: number;
+  readonly compileMs: number;
+  readonly warmupMs: number;
+  readonly totalMs: number;
+  readonly weightBytes: number;
+  /** True when the weights came off disk rather than the network. */
+  readonly cached: boolean;
 }
 
 export interface EngineRunResponse {
@@ -124,13 +152,29 @@ export interface EngineCancelResponse {
 }
 
 export type EngineResponse =
-  | EngineInitResponse
-  | EngineRunResponse
-  | EngineDisposeResponse
-  | EngineCancelResponse;
+  EngineInitResponse | EngineRunResponse | EngineDisposeResponse | EngineCancelResponse;
+
+/** Phases of loading that the worker reports as it moves through them. */
+export type EngineStage = 'downloading' | 'compiling' | 'warming';
 
 /** Unsolicited progress and diagnostics from the engine worker. */
 export type EngineEvent =
   | { readonly kind: 'download'; readonly progress: DownloadProgress }
-  | { readonly kind: 'stage'; readonly stage: 'downloading' | 'compiling' | 'warming' }
-  | { readonly kind: 'fallback'; readonly event: SessionFallbackEvent };
+  | { readonly kind: 'stage'; readonly stage: EngineStage }
+  | { readonly kind: 'fallback'; readonly event: SessionFallbackEvent }
+  | { readonly kind: 'diagnostic'; readonly entry: DiagnosticEntry }
+  /**
+   * Proof of life, emitted on a timer while the worker is loading.
+   *
+   * Its absence carries the information. Session creation blocks the worker's
+   * event loop for as long as it runs, so a gap in the heartbeat is a direct
+   * measurement of how long the runtime has been inside a synchronous call —
+   * the one thing that distinguishes "compiling shaders" from "wedged".
+   */
+  | {
+      readonly kind: 'heartbeat';
+      readonly stage: EngineStage;
+      readonly stageElapsedMs: number;
+      /** Sequence number, so a dropped beat is detectable. */
+      readonly beat: number;
+    };

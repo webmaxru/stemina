@@ -2,10 +2,11 @@
 import { describe, expect, it, beforeAll, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryStemSink, type StemId, type StemResult } from '@stemina/separator';
+import { MemoryStemSink, diagnostic, type StemId, type StemResult } from '@stemina/separator';
 import { App } from '../../src/App';
 import { useSession } from '../../src/state/sessionStore';
 import { useSlice } from '../../src/state/sliceStore';
+import { useDiagnostics } from '../../src/state/diagnosticsStore';
 import { computePeaks } from '../../src/audio/peaks';
 
 /**
@@ -92,7 +93,9 @@ afterEach(async () => {
     failure: null,
     fallbackNotice: null,
     savedSessions: [],
+    loadTimings: null,
   });
+  useDiagnostics.getState().clear();
   useSlice.setState({
     attachedTo: null,
     stemIndex: 0,
@@ -477,5 +480,177 @@ describe('the verification page', () => {
   it('stays out of the way of the normal flow', async () => {
     const html = await render();
     expect(html).not.toContain('Run comparison');
+  });
+});
+
+/**
+ * A load that is stuck compiling shaders, exactly as the engine reports one:
+ * a stage with no fraction, an elapsed clock that only the main thread can
+ * keep, and a worker that has not spoken for a while.
+ */
+function stalledLoad(stageElapsedMs: number, sinceUpdateMs: number) {
+  return {
+    phase: 'loading' as const,
+    load: {
+      stage: 'compiling' as const,
+      message: 'Building the model into shaders for this device.',
+      download: null,
+      elapsedMs: stageElapsedMs + 12_000,
+      stageElapsedMs,
+      sinceUpdateMs,
+    },
+    ...decodedTrack(),
+  };
+}
+
+describe('a load that is compiling shaders', () => {
+  it('replaces the missing progress with the one number it does have', async () => {
+    useSession.setState(stalledLoad(65_000, 900));
+    const html = await render();
+
+    // 1:05 in this step, 1:17 total — measured on the main thread, because the
+    // worker is inside a single blocking call and cannot time itself.
+    expect(html).toContain('1:05');
+    expect(html).toContain('1:17');
+    expect(html).toContain('in this step');
+  });
+
+  it('says why nothing is moving instead of implying it should be', async () => {
+    useSession.setState(stalledLoad(20_000, 500));
+    const html = await render();
+
+    expect(html).toContain('turned into shaders');
+    expect(html).toContain('cannot answer while it does that');
+    expect(html).toContain('Building shaders');
+  });
+
+  it('names the silence rather than leaving it to be guessed at', async () => {
+    useSession.setState(stalledLoad(30_000, 47_000));
+    const html = await render();
+
+    expect(html).toContain('Engine replied');
+    expect(html).toContain('working, not frozen');
+  });
+
+  it('stays quiet about silence while the engine is still beating', async () => {
+    useSession.setState(stalledLoad(30_000, 800));
+    const html = await render();
+
+    expect(html).not.toContain('working, not frozen');
+  });
+
+  it('offers a way out once patience is spent, and not before', async () => {
+    useSession.setState(stalledLoad(20_000, 1000));
+    expect(await render()).not.toContain('Switch to WebAssembly');
+
+    await act(async () => root?.unmount());
+    host?.remove();
+
+    useSession.setState(stalledLoad(90_000, 1000));
+    const html = await render();
+    expect(html).toContain('Switch to WebAssembly');
+    expect(html).toContain('Some drivers never finish this');
+  });
+
+  it('does not offer WebAssembly to a run already on WebAssembly', async () => {
+    useSession.setState({
+      ...stalledLoad(90_000, 1000),
+      settings: { ...useSession.getState().settings, device: 'wasm' },
+    });
+    const html = await render();
+    expect(html).not.toContain('Switch to WebAssembly');
+  });
+
+  it('shows the warm-up as its own step, not as being finished', async () => {
+    useSession.setState({
+      ...stalledLoad(8000, 400),
+      load: {
+        stage: 'warming' as const,
+        message: 'Running the first pass to finish building the shaders.',
+        download: null,
+        elapsedMs: 70_000,
+        stageElapsedMs: 8000,
+        sinceUpdateMs: 400,
+      },
+    });
+    const html = await render();
+    expect(html).toContain('First pass');
+  });
+});
+
+describe('the diagnostics record', () => {
+  it('is on every run screen, collapsed, showing the latest line', async () => {
+    useDiagnostics.getState().record(diagnostic('engine', 'info', 'Weights ready', { ms: 4200 }));
+    useSession.setState(stalledLoad(10_000, 500));
+    const html = await render();
+
+    expect(html).toContain("What's happening");
+    expect(html).toContain('Weights ready');
+    const toggle = document.querySelector('[aria-controls="diagnostics-tape"]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens to the full tape, with offsets from the first entry', async () => {
+    const store = useDiagnostics.getState();
+    store.record(diagnostic('engine', 'info', 'Engine starting'));
+    store.record(diagnostic('gpu', 'info', 'Adapter', { vendor: 'nvidia' }));
+    useSession.setState(stalledLoad(10_000, 500));
+    await render();
+
+    const toggle = document.querySelector<HTMLButtonElement>('[aria-controls="diagnostics-tape"]');
+    await act(async () => toggle?.click());
+
+    const tape = document.getElementById('diagnostics-tape');
+    expect(tape).not.toBeNull();
+    expect(tape?.textContent).toContain('Engine starting');
+    // Rendered as separate spans; the `=` is drawn by CSS so it cannot be
+    // selected into a paste. The copy button uses the text formatter instead.
+    expect(tape?.textContent).toContain('vendor');
+    expect(tape?.textContent).toContain('nvidia');
+    expect(tape?.textContent).toContain('00:00.000');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('draws the silences, because the gap is the diagnosis', async () => {
+    const store = useDiagnostics.getState();
+    const at = Date.now();
+    store.record({ at, source: 'engine', level: 'info', message: 'Compiling the graph' });
+    store.record({ at: at + 154_000, source: 'engine', level: 'info', message: 'Graph compiled' });
+    useSession.setState(stalledLoad(10_000, 500));
+    await render();
+
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('[aria-controls="diagnostics-tape"]')?.click(),
+    );
+
+    const tape = document.getElementById('diagnostics-tape');
+    expect(tape?.textContent).toContain('no reply');
+    expect(tape?.textContent).toMatch(/2:34/);
+  });
+
+  it('opens by itself when a run has failed, since that is when it is needed', async () => {
+    useDiagnostics.getState().record(diagnostic('engine', 'error', 'Session creation failed'));
+    useSession.setState({
+      phase: 'failed',
+      failure: { message: 'The engine could not start.', hint: 'Try WebAssembly.' },
+    });
+    await render();
+
+    const toggle = document.querySelector('[aria-controls="diagnostics-tape"]');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById('diagnostics-tape')?.textContent).toContain(
+      'Session creation failed',
+    );
+  });
+
+  it('exports a report that stands on its own', () => {
+    const store = useDiagnostics.getState();
+    store.record(diagnostic('engine', 'info', 'Engine starting', { ort: '1.27.0' }));
+    const text = useDiagnostics.getState().asText();
+
+    expect(text).toContain('Stemina diagnostics');
+    expect(text).toContain('agent ');
+    expect(text).toContain('1 entries');
+    expect(text).toContain('ort=1.27.0');
   });
 });

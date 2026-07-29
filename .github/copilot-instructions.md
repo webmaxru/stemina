@@ -384,3 +384,103 @@ harness writes results into `document.title`, and the query string drives states
 a screenshot cannot otherwise reach (`drag=1` dispatches real `PointerEvent`s at
 the overlay, which is the one path jsdom cannot exercise — it has no
 `setPointerCapture`).
+
+---
+
+## Why a load can appear to hang, and what was done about it
+
+Reported symptom: "Preparing the model for your GPU" with a sweeping bar, for
+ever. Nothing in the UI moved and cancel did not work either.
+
+### `graphOptimizationLevel: 'disabled'` was the cause
+
+ORT-Web's WebGPU EP compiles its compute pipelines with the **synchronous**
+`GPUDevice.createComputePipeline`, not `createComputePipelineAsync`
+(microsoft/onnxruntime #25882, #15796). One shader is compiled per node, on the
+worker thread, before `InferenceSession.create()` returns.
+
+The original session options set `graphOptimizationLevel: 'disabled'`, on the
+assumption that "the published graph is already rewritten for the WebGPU
+provider". That assumption was never benchmarked and it is wrong in the way
+that matters: with no fusion, a BS-RoFormer graph is thousands of unfused
+nodes, so the EP compiles thousands of shaders, synchronously, in a row.
+
+**`DEFAULT_GRAPH_OPTIMIZATION_LEVEL = 'all'`** — ORT's own default. Do not set
+it to `'disabled'` for a transformer of this size again.
+
+### A blocked worker cannot time itself
+
+While that compile runs, the worker's event loop is entirely occupied. So:
+
+- A `setInterval` **inside** the worker never fires. The heartbeat the worker
+  emits every second is useful only for its **absence** — the gap is the signal.
+- Elapsed time must be measured on the **main thread**. `pipeline.ts` runs
+  `setInterval(publish, 500)` around the init request and recomputes
+  `elapsedMs` / `stageElapsedMs` / `sinceUpdateMs` from `performance.now()`.
+  `lastWorkerSignalAt` moves only when the worker actually speaks.
+- A `cancel` `postMessage` is never read, which is why cancelling used to hang
+  as badly as loading. The init request is now raced against an abort
+  rejection, and the catch path calls `worker.terminate()` — the only thing
+  that stops a blocked worker.
+
+### Read `ort.env.webgpu.device`; never set it
+
+The setter accepts a `GPUDevice`, but a device you request yourself carries
+**default limits** (128 MB `maxStorageBufferBindingSize`) and may lack
+`shader-f16`, which silently cripples the runtime. The getter returns
+`Promise<GPUDevice>` once a session exists, which is enough to attach
+`uncapturederror` and `device.lost`. A lost device throws **nothing** — queued
+work simply never completes, which from outside is indistinguishable from a
+slow compile, so it is worth watching for.
+
+`describeAdapter()` calls `requestAdapter()` before a WebGPU attempt purely to
+log vendor / architecture / `shaderF16` / limits. It does not consume a device.
+
+### The warm-up run is not optional
+
+WebGPU defers much shader compilation to the first dispatch, so a session that
+"created successfully" has often done only half the work. Without a warm-up the
+app reported ready and then sat on "segment 0 of N" for minutes. `warmUp()`
+pushes one zero-filled chunk through the graph under a visible `'warming'`
+stage, which also makes `wrapSession`'s first-run EP fallback fire at load
+time, while falling back is still cheap.
+
+### Diagnostics
+
+`packages/separator/src/diagnostics.ts` is the shared vocabulary. `data` is
+restricted to `string | number | boolean | null` because entries cross
+`postMessage` — a nested object is an invitation to try to send a `GPUAdapter`.
+`DiagnosticLog` keeps the **first 40** entries (device, model, settings — what
+every bug report needs) and slides a window over the rest.
+
+`src/features/diagnostics/DiagnosticsPanel.tsx` draws the log as a tape. Its
+one non-obvious feature: it draws the **silences**. Any gap ≥ 1.5 s becomes a
+dashed "no reply" rule, and the still-open gap at the foot ticks in `--live`.
+That gap is the diagnosis; a console cannot show it.
+
+Verbose runtime logging is off by default (`logSeverityLevel: 3`,
+`ort.env.logLevel = 'error'`) because it costs speed. Turn it on with the
+checkbox or by appending **`#debug`** to the URL — the only instruction that
+can be given over a chat window without a settings tour. It persists in
+`localStorage`. Changing it tears the pipeline down, because neither ORT's log
+level nor a session's severity can be altered live.
+
+### CSS modules hash class names, so level → class must be a lookup
+
+`styles[level]` cannot be checked and `.debug` collided with the checkbox's own
+`.debug`. Level classes are `levelDebug` / `levelInfo` / `levelWarn` /
+`levelError`, reached through an explicit `Record<DiagnosticLevel, string>`.
+
+### `npx prettier --write` on the whole tree is not safe
+
+The repo is not prettier-clean at HEAD and `npm run verify` does **not** run
+`format:check`. Formatting everything produces churn in files you did not
+touch. Format only the files you changed, or check `git diff --stat` afterwards
+and `git checkout --` the rest.
+
+### Staging the stall for a screenshot
+
+`dev-preview.html?view=loading` seeds a compiling load plus a plausible tape,
+so the loading screen — normally unreachable without the 700 MB model and a
+GPU — can be inspected headlessly. `&open=1` expands the panel, `&stage=` and
+`&silent=` set the clocks.
