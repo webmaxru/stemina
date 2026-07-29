@@ -70,7 +70,16 @@ export interface PipelineOptions {
   readonly debug?: boolean;
   /** Override the graph optimisation level. See `CreateSessionOptions`. */
   readonly graphOptimizationLevel?: GraphOptimizationLevel;
-  /** Run one silent chunk before reporting ready. Defaults to true. */
+  /**
+   * Run one silent chunk before reporting ready. Defaults to false.
+   *
+   * It was on until it was measured: on an Intel Iris Xe the silent pass costs
+   * a full segment — around two minutes — for no output, roughly a third of a
+   * short job. The reason it existed, giving a broken WebGPU backend a chance
+   * to fail while falling back is still cheap, is already covered: the session
+   * wrapper falls back on the first real `run()` too. So the same protection
+   * now happens on segment one, where the time also produces audio.
+   */
   readonly warmup?: boolean;
   readonly signal?: AbortSignal;
 }
@@ -182,7 +191,7 @@ function stageMessage(stage: LoadStage, download: DownloadProgress | null): stri
         ? 'Resuming the model download where it left off…'
         : 'Downloading the separation model…';
     case 'compiling':
-      return 'Building the model into shaders for this device.';
+      return 'Starting the model on this device.';
     case 'warming':
       return 'Running the first pass to finish building the shaders.';
     case 'ready':
@@ -337,7 +346,7 @@ export async function pipeline(
         ...(options.graphOptimizationLevel
           ? { graphOptimizationLevel: options.graphOptimizationLevel }
           : {}),
-        ...(options.warmup === false ? { warmup: false } : {}),
+        ...(options.warmup === true ? { warmup: true } : {}),
       }),
       abortRejection(options.signal),
     ]);

@@ -6,7 +6,7 @@ import {
   type DiagnosticEntry,
   type DiagnosticLevel,
 } from '../diagnostics';
-import { configureOrtEnvironment, ortVersion } from '../runtime/ortEnv';
+import { configureOrtEnvironment, ortVersion, verifyOrtAssets } from '../runtime/ortEnv';
 import {
   createSession,
   DEFAULT_GRAPH_OPTIMIZATION_LEVEL,
@@ -124,9 +124,14 @@ async function init(
     threads: env.numThreads,
     simd: env.simd,
     logLevel: env.logLevel,
+    runtimeFiles: env.wasmPaths,
     graphOptimizationLevel,
-    warmup: request.warmup ?? true,
+    warmup: request.warmup ?? false,
   });
+
+  // Checked before the model is fetched, because a missing runtime is the one
+  // failure that produces no error at all — just a session that never starts.
+  await verifyOrtAssets(forward);
 
   const controller = new AbortController();
   loading = controller;
@@ -139,11 +144,20 @@ async function init(
     try {
       const entry = await inspectCache(request.contract, request.dtype);
       cached = entry.complete;
-      log('info', cached ? 'Weights are already on disk' : 'Weights must be fetched', {
-        file: variant.fileName,
-        onDisk: entry.bytesAvailable,
-        expected: entry.totalBytes,
-      });
+      log(
+        'info',
+        cached
+          ? 'Weights found in this origin’s OPFS store'
+          : entry.bytesAvailable > 0
+            ? 'A partial copy is on disk; the rest will be fetched'
+            : 'Nothing on disk — the weights will be fetched in full',
+        {
+          file: variant.fileName,
+          store: 'OPFS: models/',
+          onDisk: entry.bytesAvailable,
+          expected: entry.totalBytes,
+        },
+      );
     } catch (error) {
       log('warn', `Could not inspect the model cache: ${message(error)}`);
     }
@@ -173,10 +187,20 @@ async function init(
     });
 
     const weightsMs = download.stop();
+    // Where the bytes came from, said plainly. Clearing site data in devtools
+    // empties OPFS but not the browser's own HTTP cache, so a fresh download
+    // can arrive at hundreds of megabytes a second and look exactly like a
+    // skipped one. Naming the rate is what tells those two apart.
+    const megabytesPerSecond = weightsMs > 0 ? weights.byteLength / 1e6 / (weightsMs / 1000) : 0;
     log('info', 'Weights ready', {
       bytes: weights.byteLength,
       ms: weightsMs,
-      cached,
+      source: cached
+        ? 'OPFS (already on this device)'
+        : megabytesPerSecond > 120
+          ? 'network request served by the browser HTTP cache'
+          : 'network',
+      megabytesPerSecond: Math.round(megabytesPerSecond),
       heapMB: heapMB(),
     });
 
@@ -212,7 +236,7 @@ async function init(
     /* ------------------------------------------------------------- warmup */
 
     let warmupMs = 0;
-    if (request.warmup ?? true) {
+    if (request.warmup ?? false) {
       const warm = beginStage('warming');
       try {
         warmupMs = await warmUp(request.contract);

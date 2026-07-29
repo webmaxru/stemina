@@ -33,17 +33,23 @@ export interface CreateSessionOptions {
   readonly onFallback?: (event: SessionFallbackEvent) => void;
   readonly onDiagnostic?: DiagnosticSink;
   /**
-   * Graph optimisation level. Defaults to `all`, which is also ORT's default.
+   * Graph optimisation level. Defaults to `disabled`.
    *
-   * This was `disabled` until a user reported the load hanging on "preparing
-   * the model". Turning optimisation off looks like a way to save startup
-   * time, and for a small graph it is. For this one it is the opposite: with
-   * no fusion the WebGPU provider compiles a separate compute pipeline for
-   * every one of the graph's thousands of nodes, synchronously, and the
-   * worker stops answering for minutes. Fusion is what keeps the pipeline
-   * count survivable, so it stays on.
+   * That default was arrived at by measurement rather than reasoning, after
+   * an earlier guess in the opposite direction. On an Intel Iris Xe with ORT
+   * 1.27 and the fp16 export: creation ~2.8 s at `disabled` against ~8.3 s at
+   * `all`, and a 4-second segment ~17.6 s against ~20 s. The published graph
+   * was exported for this provider, so ORT's optimiser has nothing left to
+   * fuse and its rewrites cost time in both phases.
    */
   readonly graphOptimizationLevel?: GraphOptimizationLevel;
+  /**
+   * Give up on a backend that has stopped responding. Defaults to 180 s.
+   *
+   * Only meaningful because `InferenceSession.create()` can return a promise
+   * that never settles.
+   */
+  readonly createTimeoutMs?: number;
   /** Ask the runtime to log everything, at a real cost in speed. */
   readonly debug?: boolean;
 }
@@ -72,7 +78,16 @@ export class SessionCreationError extends Error {
   }
 }
 
-export const DEFAULT_GRAPH_OPTIMIZATION_LEVEL: GraphOptimizationLevel = 'all';
+/**
+ * Measured on this graph, not assumed.
+ *
+ * On an Intel Iris Xe with ORT 1.27 and the fp16 export, session creation
+ * takes ~2.8 s at `disabled` against ~8.3 s at `all`, and inference of one
+ * 4-second segment ~17.6 s against ~20 s. ORT's optimiser has nothing to add
+ * to a graph that was already exported for this provider, and re-tangling it
+ * costs both up front and per run.
+ */
+export const DEFAULT_GRAPH_OPTIMIZATION_LEVEL: GraphOptimizationLevel = 'disabled';
 
 function buildSessionOptions(
   device: Exclude<Device, 'auto'>,
@@ -102,6 +117,41 @@ function buildSessionOptions(
 function describe(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
+}
+
+/**
+ * How long session creation is allowed to take before it is treated as hung.
+ *
+ * Measured creation on this graph is under three seconds, so this is not a
+ * performance budget — it is the difference between falling back to another
+ * backend and waiting forever. `InferenceSession.create()` can return a
+ * promise that never settles (a runtime thread pool that fails to start does
+ * exactly that), and a promise that never settles cannot be distinguished
+ * from slow work without a clock.
+ */
+const DEFAULT_CREATE_TIMEOUT_MS = 180_000;
+
+async function withDeadline<T>(work: Promise<T>, ms: number, device: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `The ${device} backend did not finish starting within ${Math.round(ms / 1000)}s ` +
+                  `and stopped responding entirely. Treating it as unavailable.`,
+              ),
+            ),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
@@ -174,9 +224,10 @@ export async function createSession(
     );
 
     try {
-      const session = await ort.InferenceSession.create(
-        weights,
-        buildSessionOptions(device, options),
+      const session = await withDeadline(
+        ort.InferenceSession.create(weights, buildSessionOptions(device, options)),
+        options.createTimeoutMs ?? DEFAULT_CREATE_TIMEOUT_MS,
+        device,
       );
       log?.(
         diagnostic('runtime', 'info', `Session created on ${device}`, {

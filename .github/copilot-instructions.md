@@ -77,18 +77,26 @@ survive even though the library does not.
 ### ONNX Runtime Web packaging
 
 - The bare `onnxruntime-web` import resolves to `dist/ort.bundle.min.mjs`, the
-  *bundler* build. It inlines its own JS glue and references the binary through
-  `new URL('…jsep.wasm', import.meta.url)`, which Vite turns into a hashed
-  same-origin asset automatically.
-- **Do not set `env.wasm.wasmPaths`.** An earlier version copied
-  `node_modules/onnxruntime-web/dist/*.{wasm,mjs}` into `/ort/` and pointed at
-  it. That shipped 93 MB of unused variants (dist went from 31 MB to 124 MB) and
-  made a wrapper/binary version skew possible, which surfaces much later as an
-  opaque "no available backend".
+  *bundler* build, which inlines its own Emscripten glue. **Never use it here.**
+  Inlining that glue into a worker makes Emscripten spawn pthreads from *our*
+  worker and deadlocks session creation — see "The real cause" below for the
+  full account. `vite.config.ts` sets
+  `resolve.conditions: ['onnxruntime-web-use-extern-wasm', …]` to get
+  `ort.min.mjs`, which loads the glue as a separate file.
+- **`env.wasm.wasmPaths` must stay set**, to `${BASE_URL}ort/${version}/`. An
+  earlier version removed it, arguing that self-hosting shipped 93 MB of unused
+  variants and risked wrapper/binary version skew. Both are true of copying the
+  whole directory and neither is true of the `ortRuntimeAssets()` plugin, which
+  copies exactly two files into a version-stamped path.
+- Only one glue/binary pair is needed: `ort-wasm-simd-threaded.jsep.{mjs,wasm}`
+  serves both the WebGPU and the plain WASM execution providers.
+- `ortEnv.ts` exports `verifyOrtAssets()`, which HEADs the glue before the
+  weights are fetched. A missing runtime is then a clear message at second one
+  rather than an opaque "no available backend" three minutes in.
 - `optimizeDeps.exclude: ['onnxruntime-web']` is load-bearing: esbuild
   pre-bundling mangles the dynamic wasm and worker URL resolution.
-- Only one `.wasm` is needed. The jsep build serves both the WebGPU and the
-  plain WASM execution providers.
+- Dev needs the same files: the plugin also serves `/ort/<version>/*` as
+  middleware, since `node_modules` is not on the served root.
 
 ### TypeScript
 
@@ -115,13 +123,45 @@ survive even though the library does not.
 
 ### Testing a browser-only app
 
-- There is no browser automation in this environment. The workable substitute
-  is `jsdom` through the existing Vitest runner: stub `ResizeObserver`,
-  `matchMedia` and `HTMLCanvasElement.prototype.getContext`, then mount `<App/>`
-  with `react-dom/client` and drive `useSession.setState` to reach each phase.
+- **There is browser automation** — the previous note here said otherwise and
+  was wrong. See "Driving real Chrome" below. Use it for anything involving the
+  GPU, workers or cross-origin isolation, none of which jsdom can model.
+- For everything else the fast substitute is `jsdom` through the existing
+  Vitest runner: stub `ResizeObserver`, `matchMedia` and
+  `HTMLCanvasElement.prototype.getContext`, then mount `<App/>` with
+  `react-dom/client` and drive `useSession.setState` to reach each phase.
   This found a real copy bug that typechecking could not.
 - Use the async form of `act` — the capability probe resolves in a microtask
   and the sync form leaves warnings and a half-rendered tree.
+
+### Driving real Chrome, with no dependencies
+
+Node 22 has a global `WebSocket`, so the Chrome DevTools Protocol needs nothing
+installed. Launch Chrome with `--remote-debugging-port` and a **persistent**
+`--user-data-dir` (the 336 MB model is then downloaded once and cached in OPFS
+between runs), read the `webSocketDebuggerUrl` from `/json/version`, and drive
+it with `Runtime.evaluate` / `DOM.*` / `Network.*`. That is the whole harness.
+
+Things that cost time to discover:
+
+- **Worker fetches never appear on the page session.** `Network.enable` must be
+  sent on each attached worker session (`Target.attachToTarget`,
+  `flatten: true`). Until that was done the network picture looked complete and
+  was missing every request that mattered — including the seven identical
+  fetches of the worker's own script that gave the deadlock away.
+- `Storage.clearDataForOrigin` fails unless the origin is already loaded, and
+  it does **not** purge Chrome's HTTP disk cache for cross-origin responses. So
+  clearing OPFS and reloading still yields a fast "download" from `huggingface.co`.
+  That is what "it skipped the download" reports mean.
+- `DOM.enable` is required before `DOM.getDocument`.
+- The app's `#debug` flag persists in `localStorage`; omitting the hash does not
+  turn it off.
+- Compare UI text with digits replaced by `#` when detecting a stall — the
+  elapsed clock ticks every second, so raw text always differs.
+- Serve the built app with COOP/COEP + `Range` + SPA fallback from a small
+  local server. A `NO_COI=1` switch that drops the isolation headers is the
+  cheapest way to force single-threaded ORT and test thread-related theories
+  without rebuilding.
 
 ### Environment
 
@@ -131,6 +171,16 @@ survive even though the library does not.
 - Background sub-agents returned empty output twice. Do the work directly.
 - There is no email tool. The report for `salnikov@gmail.com` is written to the
   session folder instead.
+- **PowerShell `$env:VAR = ''` deletes the variable** rather than setting it
+  empty, so an intended override silently keeps its default.
+- **`... | Select-Object -First N` terminates the pipeline and kills the
+  process feeding it.** It truncated a 400-second verification run at 10.9 s.
+  Write to a file with `Out-File`, then read the file.
+- `[IO.File]::ReadAllText` ignores PowerShell's `cd`; pass absolute paths.
+- `stop_powershell` kills node but not the Chrome it launched. Clean up with
+  `Stop-Process -Id`.
+- PowerShell has no heredoc: write a `.mjs` file instead of inlining a script,
+  and use `git commit -F <file>` for anything longer than a line.
 
 ### Bugs that only show up across chunk boundaries
 
@@ -390,38 +440,104 @@ the overlay, which is the one path jsdom cannot exercise — it has no
 ## Why a load can appear to hang, and what was done about it
 
 Reported symptom: "Preparing the model for your GPU" with a sweeping bar, for
-ever. Nothing in the UI moved and cancel did not work either.
+ever. Nothing in the UI moved and cancel did not work either. It was reported
+twice. The first diagnosis was wrong, and the notes below now record what was
+actually measured on the reporter's machine (Chrome 150, Intel Iris Xe gen-12lp,
+ORT 1.27.0, fp16).
 
-### `graphOptimizationLevel: 'disabled'` was the cause
+### The real cause: ONNX Runtime was inlined into our worker
 
-ORT-Web's WebGPU EP compiles its compute pipelines with the **synchronous**
-`GPUDevice.createComputePipeline`, not `createComputePipelineAsync`
-(microsoft/onnxruntime #25882, #15796). One shader is compiled per node, on the
-worker thread, before `InferenceSession.create()` returns.
+`InferenceSession.create()` returned a promise that **never settled**. Not
+slowly — never. Idle worker, healthy GPU, no CPU, no error, no timeout.
 
-The original session options set `graphOptimizationLevel: 'disabled'`, on the
-assumption that "the published graph is already rewritten for the WebGPU
-provider". That assumption was never benchmarked and it is wrong in the way
-that matters: with no fusion, a BS-RoFormer graph is thousands of unfused
-nodes, so the EP compiles thousands of shaders, synchronously, in a row.
+ORT's Emscripten build starts its WebAssembly thread pool with:
 
-**`DEFAULT_GRAPH_OPTIMIZATION_LEVEL = 'all'`** — ORT's own default. Do not set
-it to `'disabled'` for a transformer of this size again.
+```js
+new Worker(new URL(import.meta.url), { type: 'module' })
+```
 
-### A blocked worker cannot time itself
+`import.meta.url` is meant to be ORT's own glue module. But the default import
+condition of `onnxruntime-web` resolves to **`ort.bundle.min.mjs`**, which has
+the glue *embedded*, and Rollup then inlined that into
+`dist/assets/engine.worker-*.js`. So `import.meta.url` became **our worker**.
+Every pthread re-executed the application worker instead of the runtime, none
+ever reported ready, and creation waited on all of them for ever.
 
-While that compile runs, the worker's event loop is entirely occupied. So:
+The fix, in `vite.config.ts`:
 
-- A `setInterval` **inside** the worker never fires. The heartbeat the worker
-  emits every second is useful only for its **absence** — the gap is the signal.
-- Elapsed time must be measured on the **main thread**. `pipeline.ts` runs
-  `setInterval(publish, 500)` around the init request and recomputes
-  `elapsedMs` / `stageElapsedMs` / `sinceUpdateMs` from `performance.now()`.
-  `lastWorkerSignalAt` moves only when the worker actually speaks.
-- A `cancel` `postMessage` is never read, which is why cancelling used to hang
-  as badly as loading. The init request is now raced against an abort
-  rejection, and the catch path calls `worker.terminate()` — the only thing
-  that stops a blocked worker.
+```ts
+resolve: { conditions: ['onnxruntime-web-use-extern-wasm', 'module', 'browser', ...] }
+```
+
+`ort.min.mjs` `await import()`s the glue from `env.wasm.wasmPaths` instead, so
+pthreads spawn from ORT's own file. A small Vite plugin copies exactly two
+files — `ort-wasm-simd-threaded.jsep.mjs` (4 KB) and its `.wasm` (26.8 MB) —
+from `node_modules` into `dist/ort/<version>/`, and `ortEnv.ts` points
+`wasmPaths` there. Only that one glue variant is ever referenced; it serves
+both the WASM and the JSEP/WebGPU providers.
+
+**Why it hid for so long:** it needs `numThreads > 1`, which needs
+`SharedArrayBuffer`, which needs cross-origin isolation — so it reproduces only
+in a **production build served with COOP/COEP**. Dev server: fine. Unit tests:
+fine. An isolated ORT probe page: fine, because nothing bundled ORT. Dropping
+COOP/COEP (`NO_COI=1` in the lab server) forces one thread and the session
+creates in ~12 s, which is how causation was finally established.
+
+**`scripts/check-isolation.mjs` is the regression guard**, and it is now part of
+`npm run verify`, not just CI. It fails the build if a `.wasm` lands in
+`dist/assets` or if `new URL(import.meta.url)` appears in any
+`dist/assets/*worker*.js`. It has been negative-tested — plant that string in a
+worker file and it exits 1. Every *source* file still reads correctly when this
+bug is present, so only a check on built output can catch it.
+
+Do not "simplify" the ORT asset copying away. A previous session removed
+self-hosted `wasmPaths` in favour of the bundled build — citing 93 MB of unused
+variants and version skew — and that is what introduced this hang. Both
+objections are answered by copying two version-stamped files at build time.
+
+### `graphOptimizationLevel` is `'disabled'`, and that was measured
+
+The earlier note here claimed `'disabled'` caused the hang and that ORT's
+default `'all'` was the fix. **That was wrong**, and benchmarking on the real
+device reversed it:
+
+| level | `create()` | one 4 s segment |
+|---|---|---|
+| `all` | 8109–8560 ms | ~20000 ms |
+| `extended` | 4561 ms | — |
+| `basic` | 5510 ms | — |
+| **`disabled`** | **2628–3031 ms** | **~17600 ms** |
+
+The graph was exported for this provider, so ORT's optimiser has nothing left
+to fuse and its rewrites cost time both up front and per run. Threads help
+creation (~12 s at 7 threads vs ~76 s at 1) but not inference (394 s vs 411 s
+end-to-end), because all 6627 nodes are placed on `JsExecutionProvider`.
+
+### A hang has two shapes, and the heartbeat tells them apart
+
+The worker emits a 1 s heartbeat. What it means depends on which failure you
+have, and this is the fastest triage available:
+
+- **Heartbeat stops** → the worker's event loop is blocked inside a synchronous
+  call. A `setInterval` *inside* the worker cannot fire, so elapsed time must be
+  measured on the main thread; `pipeline.ts` runs `setInterval(publish, 500)`
+  around the init request and recomputes `elapsedMs` / `stageElapsedMs` /
+  `sinceUpdateMs` from `performance.now()`. `lastWorkerSignalAt` moves only when
+  the worker actually speaks.
+- **Heartbeat continues, nothing else happens** → the worker is `await`ing
+  something that will never arrive. This was the pthread deadlock. The event
+  loop is perfectly free, which is precisely why it looks so calm.
+
+Either way a `cancel` `postMessage` may go unread, which is why cancelling used
+to hang as badly as loading. The init request is raced against an abort
+rejection and the catch path calls `worker.terminate()` — the only thing that
+stops a worker in the first state.
+
+`createSession()` also enforces a **180 s deadline** on
+`InferenceSession.create()` (`withDeadline`). A backend that has stopped
+answering is now indistinguishable, to the caller, from one that failed: it
+falls back to WASM instead of waiting. `packages/separator/test/session.test.ts`
+pins that behaviour with a `create` that never settles.
 
 ### Read `ort.env.webgpu.device`; never set it
 
@@ -436,14 +552,14 @@ slow compile, so it is worth watching for.
 `describeAdapter()` calls `requestAdapter()` before a WebGPU attempt purely to
 log vendor / architecture / `shaderF16` / limits. It does not consume a device.
 
-### The warm-up run is not optional
+### The warm-up run is off by default, because it was measured
 
-WebGPU defers much shader compilation to the first dispatch, so a session that
-"created successfully" has often done only half the work. Without a warm-up the
-app reported ready and then sat on "segment 0 of N" for minutes. `warmUp()`
-pushes one zero-filled chunk through the graph under a visible `'warming'`
-stage, which also makes `wrapSession`'s first-run EP fallback fire at load
-time, while falling back is still cheap.
+It was introduced on the theory that WebGPU defers shader compilation to the
+first dispatch, so a warm-up would move that cost somewhere visible. On the
+real device it simply costs **~115 s of pure waiting** before the first segment
+and buys back nothing measurable. `warmUp()` still exists and still forces
+`wrapSession`'s first-run EP fallback to fire early, so it is kept behind
+`options.warmup === true` — opt in when debugging a fallback, not by default.
 
 ### Diagnostics
 

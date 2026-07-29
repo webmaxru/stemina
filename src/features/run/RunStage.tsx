@@ -34,8 +34,8 @@ import styles from './RunStage.module.css';
  * user no way to tell a slow machine from a broken one.
  */
 
-/** After this long compiling, offer a way out rather than only reassurance. */
-const PATIENCE_MS = 45_000;
+/** After this long starting up, offer a way out rather than only reassurance. */
+const PATIENCE_MS = 90_000;
 
 /** Beyond this, silence from the worker is worth naming as a warning. */
 const SILENCE_MS = 6_000;
@@ -117,7 +117,7 @@ export function RunStage() {
           <>
             <p className={styles.detail} aria-live="polite">
               {building
-                ? 'The model is being turned into shaders for this machine. The engine cannot answer while it does that, so nothing here will move until it finishes — the first time on a device this can take several minutes.'
+                ? 'The runtime is reading the graph and handing it to your GPU. It usually takes ten to forty seconds, and the engine cannot answer while it does — this step ends by itself.'
                 : 'The model is fetched once and kept on this device. If the connection drops, the download picks up where it stopped rather than starting over.'}
             </p>
 
@@ -134,7 +134,7 @@ export function RunStage() {
             {building && (
               <div className={styles.readouts}>
                 <Field label="Step">
-                  {stage === 'warming' ? 'First pass' : 'Building shaders'}
+                  {stage === 'warming' ? 'First pass' : 'Starting the model'}
                 </Field>
                 <Field label="Elapsed">{formatElapsed(load?.stageElapsedMs ?? 0)}</Field>
                 <Field
@@ -149,17 +149,17 @@ export function RunStage() {
             {building && silent && (
               <p className={styles.working} role="status">
                 The engine has been inside a single call for{' '}
-                {formatSpan(load?.sinceUpdateMs ?? null)}. That is expected while shaders compile —
-                it is working, not frozen.
+                {formatSpan(load?.sinceUpdateMs ?? null)}. Loading the graph is one uninterruptible
+                call, so a gap here is expected — it is working, not frozen.
               </p>
             )}
 
             {canFallBack && (
               <div className={styles.escape}>
                 <p className={styles.detail}>
-                  Still building after {formatElapsed(load?.stageElapsedMs ?? 0)}. Some drivers
-                  never finish this. WebAssembly skips shader compilation entirely — much slower to
-                  run, but it starts.
+                  Still starting after {formatElapsed(load?.stageElapsedMs ?? 0)}. Some drivers
+                  never get there. WebAssembly runs on the CPU instead — much slower, but it starts.
+                  The engine also gives up on its own after three minutes.
                 </p>
                 <Button variant="primary" size="sm" onClick={() => void retryOn('wasm')}>
                   Switch to WebAssembly

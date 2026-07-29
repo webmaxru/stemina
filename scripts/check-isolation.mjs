@@ -1,15 +1,22 @@
 import { readFile, stat } from 'node:fs/promises';
+import { globSync } from 'node:fs';
 
 /**
- * Guard the two things a build can lose without failing.
+ * Guard the things a build can lose without failing.
  *
  * Cross-origin isolation is what lets ONNX Runtime use more than one core, and
  * it is configured in a JSON file that no compiler reads. Losing a key there
  * halves throughput on every visitor's machine and produces no error anywhere.
  *
- * The WASM binary is emitted by the bundler from a `new URL` reference inside
- * a dependency. If that reference ever stops being statically analysable the
- * build still succeeds and the app 404s at runtime.
+ * The runtime's Emscripten glue and its WebAssembly binary must be served as
+ * their own files. ORT starts its thread pool with
+ * `new Worker(new URL(import.meta.url), { type: 'module' })`, so if a bundler
+ * inlines the glue into the engine worker, `import.meta.url` becomes that
+ * worker: every pthread re-executes the application instead of the runtime,
+ * none reports ready, and `InferenceSession.create()` never settles. No error,
+ * no CPU use, no clue — the app just says it is starting, forever. This
+ * repository shipped exactly that bug, and only a check on the built output
+ * can stop it returning, because every source file still reads correctly.
  */
 
 const REQUIRED_HEADERS = {
@@ -17,7 +24,11 @@ const REQUIRED_HEADERS = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
+/** Emscripten's pthread bootstrap, which belongs to ORT's own module alone. */
+const PTHREAD_SPAWN = /new URL\(import\.meta\.url\)/;
+
 const failures = [];
+const notes = [];
 
 const config = JSON.parse(await readFile('dist/staticwebapp.config.json', 'utf8'));
 const headers = config.globalHeaders ?? {};
@@ -28,19 +39,49 @@ for (const [key, value] of Object.entries(REQUIRED_HEADERS)) {
   }
 }
 
-const assets = await readFile('dist/index.html', 'utf8');
-if (!assets.includes('/assets/')) {
+if (!(config.navigationFallback?.exclude ?? []).includes('/ort/*')) {
+  failures.push('staticwebapp.config.json: /ort/* must be excluded from the SPA fallback');
+}
+
+const html = await readFile('dist/index.html', 'utf8');
+if (!html.includes('/assets/')) {
   failures.push('index.html does not reference any hashed asset');
 }
 
-const { globSync } = await import('node:fs');
-const wasm = globSync('dist/assets/*.wasm');
-if (wasm.length === 0) {
-  failures.push('no ONNX Runtime .wasm emitted into dist/assets');
+const glue = globSync('dist/ort/*/ort-wasm-simd-threaded.jsep.mjs');
+const binary = globSync('dist/ort/*/ort-wasm-simd-threaded.jsep.wasm');
+
+if (glue.length === 0) {
+  failures.push('no ONNX Runtime glue emitted into dist/ort/<version>/');
 } else {
-  const { size } = await stat(wasm[0]);
+  notes.push(`runtime glue served separately (${glue[0].replace(/\\/g, '/')})`);
+}
+
+if (binary.length === 0) {
+  failures.push('no ONNX Runtime .wasm emitted into dist/ort/<version>/');
+} else {
+  const { size } = await stat(binary[0]);
   if (size < 5_000_000) {
-    failures.push(`${wasm[0]} is ${size} bytes, far smaller than an ORT build`);
+    failures.push(`${binary[0]} is ${size} bytes, far smaller than an ORT build`);
+  } else {
+    notes.push(`runtime binary emitted (${(size / 1e6).toFixed(1)} MB)`);
+  }
+}
+
+if (globSync('dist/assets/*.wasm').length > 0) {
+  failures.push(
+    'a .wasm was bundled into dist/assets: the runtime has been inlined again, ' +
+      'which deadlocks session creation on any thread count above one',
+  );
+}
+
+for (const file of globSync('dist/assets/*worker*.js')) {
+  const source = await readFile(file, 'utf8');
+  if (PTHREAD_SPAWN.test(source)) {
+    failures.push(
+      `${file.replace(/\\/g, '/')} contains ORT's pthread bootstrap: the runtime has been ` +
+        'inlined into an application worker, which makes session creation hang forever',
+    );
   }
 }
 
@@ -50,4 +91,5 @@ if (failures.length > 0) {
 }
 
 console.log('✓ cross-origin isolation headers present');
-console.log(`✓ runtime binary emitted (${wasm[0]})`);
+for (const note of notes) console.log(`✓ ${note}`);
+console.log('✓ ONNX Runtime is not inlined into any application worker');

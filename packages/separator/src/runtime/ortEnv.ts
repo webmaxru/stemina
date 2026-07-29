@@ -15,21 +15,26 @@ let configured = false;
 let consoleCaptured = false;
 
 /**
- * Where the runtime's `.wasm` binary comes from.
+ * Where the runtime's Emscripten glue and `.wasm` binary come from.
  *
- * The bare `onnxruntime-web` entry point resolves to ORT's *bundler* build,
- * which inlines its own JS glue and references the binary through
- * `new URL('...jsep.wasm', import.meta.url)`. Vite rewrites that to a hashed
- * asset in our own output, so we deliberately leave `env.wasm.wasmPaths`
- * unset: the binary is already served same-origin, cache-busted, and version-
- * locked to the JS wrapper it was published with.
+ * They are served from our own origin at a version-stamped path that the Vite
+ * build fills from the installed package, so the binary can never be paired
+ * with a different build of the JavaScript that drives it.
  *
- * Overriding the path with a hand-copied directory was the previous approach.
- * It shipped 93 MB of unused ORT variants and made a version skew between the
- * wrapper and the binary possible — a failure mode that surfaces as an opaque
- * "no available backend" much later.
+ * This must stay external. ORT starts its WASM thread pool with
+ * `new Worker(new URL(import.meta.url), { type: 'module' })`. Bundling the
+ * glue into the engine worker makes `import.meta.url` point at *that* worker,
+ * so every pthread re-executes the application instead of the runtime, none
+ * of them ever reports ready, and `InferenceSession.create()` never settles:
+ * an idle worker, a healthy GPU, no error and no progress. Building with more
+ * than one thread is what exposes it, which is why it only ever appeared on
+ * cross-origin-isolated production builds.
  */
-const WASM_ASSET_SOURCE = 'bundled (hashed asset, same-origin)';
+function ortAssetBase(): string {
+  const version = ort.env.versions.web;
+  const base = import.meta.env.BASE_URL || '/';
+  return `${base}ort/${version}/`;
+}
 
 export interface OrtEnvironmentSummary {
   readonly wasmPaths: string;
@@ -69,6 +74,7 @@ export function configureOrtEnvironment(
     : import.meta.env.DEV
       ? 'warning'
       : 'error';
+  const wasmPaths = ortAssetBase();
 
   if (!configured) {
     // The engine already runs off the main thread, so ORT's own proxy worker
@@ -77,6 +83,7 @@ export function configureOrtEnvironment(
     configured = true;
   }
 
+  ort.env.wasm.wasmPaths = wasmPaths;
   ort.env.wasm.numThreads = numThreads;
   ort.env.logLevel = logLevel;
   ort.env.debug = debug;
@@ -84,13 +91,50 @@ export function configureOrtEnvironment(
   if (debug && options.onDiagnostic) captureRuntimeConsole(options.onDiagnostic);
 
   return {
-    wasmPaths: WASM_ASSET_SOURCE,
+    wasmPaths,
     numThreads,
     simd: report.wasm.simd,
     proxied: false,
     logLevel,
     version: ortVersion(),
   };
+}
+
+/**
+ * Confirm the runtime's own files are actually reachable before asking it to
+ * start.
+ *
+ * A missing glue file does not fail loudly: the thread pool simply never comes
+ * up and session creation waits forever. One HEAD request turns that into a
+ * sentence. Cheap, and it runs before the several-hundred-megabyte model is
+ * touched.
+ */
+export async function verifyOrtAssets(log?: DiagnosticSink): Promise<boolean> {
+  const base = ortAssetBase();
+  const glue = `${base}ort-wasm-simd-threaded.jsep.mjs`;
+  try {
+    const response = await fetch(glue, { method: 'HEAD' });
+    if (!response.ok) {
+      log?.(
+        diagnostic('runtime', 'error', 'The runtime files are not being served', {
+          url: glue,
+          status: response.status,
+          hint: 'The build must copy ORT into this path; without it the worker pool never starts.',
+        }),
+      );
+      return false;
+    }
+    log?.(diagnostic('runtime', 'debug', 'Runtime files reachable', { base }));
+    return true;
+  } catch (error) {
+    log?.(
+      diagnostic('runtime', 'error', 'Could not reach the runtime files', {
+        url: glue,
+        detail: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    return false;
+  }
 }
 
 /**

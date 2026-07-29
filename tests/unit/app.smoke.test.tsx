@@ -519,9 +519,9 @@ describe('a load that is compiling shaders', () => {
     useSession.setState(stalledLoad(20_000, 500));
     const html = await render();
 
-    expect(html).toContain('turned into shaders');
-    expect(html).toContain('cannot answer while it does that');
-    expect(html).toContain('Building shaders');
+    expect(html).toContain('handing it to your GPU');
+    expect(html).toContain('the engine cannot answer while it does');
+    expect(html).toContain('Starting the model');
   });
 
   it('names the silence rather than leaving it to be guessed at', async () => {
@@ -546,10 +546,10 @@ describe('a load that is compiling shaders', () => {
     await act(async () => root?.unmount());
     host?.remove();
 
-    useSession.setState(stalledLoad(90_000, 1000));
+    useSession.setState(stalledLoad(120_000, 1000));
     const html = await render();
     expect(html).toContain('Switch to WebAssembly');
-    expect(html).toContain('Some drivers never finish this');
+    expect(html).toContain('Some drivers never get there');
   });
 
   it('does not offer WebAssembly to a run already on WebAssembly', async () => {
