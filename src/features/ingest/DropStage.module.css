@@ -1,0 +1,125 @@
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem;
+  gap: var(--s8);
+  align-items: center;
+  min-height: min(72vh, 40rem);
+  padding: var(--s8) 0;
+}
+
+.copy {
+  max-width: 34rem;
+}
+
+.kicker {
+  display: block;
+  margin-bottom: var(--s4);
+}
+
+/* The headline is set in the condensed nameplate face, tight and large, so the
+   verb "split" reads as the machine's one function. */
+.headline {
+  font-size: clamp(var(--text-2xl), 9vw, var(--text-4xl));
+  line-height: 0.88;
+  letter-spacing: -0.02em;
+  margin-bottom: var(--s5);
+}
+
+.headlineDim {
+  color: var(--bone-faint);
+  display: block;
+}
+
+.lede {
+  font-size: var(--text-lg);
+  color: var(--bone-dim);
+  line-height: 1.45;
+  max-width: 30rem;
+  margin-bottom: var(--s6);
+}
+
+.dropZone {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px dashed var(--rule-bright);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  padding: var(--s5);
+  cursor: pointer;
+  transition:
+    border-color var(--fast) var(--ease),
+    background var(--fast) var(--ease);
+}
+
+.dropZone:hover,
+.dropZone[data-over='true'] {
+  border-color: var(--bone);
+  background: var(--panel-raised);
+}
+
+.dropZone[data-over='true'] {
+  border-style: solid;
+}
+
+.dropTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  display: block;
+  margin-bottom: var(--s1);
+}
+
+.dropHint {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+.privacy {
+  margin-top: var(--s5);
+  font-size: var(--text-sm);
+  color: var(--bone-faint);
+  max-width: 30rem;
+  line-height: 1.5;
+}
+
+.ladderColumn {
+  height: min(60vh, 30rem);
+}
+
+.decoding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s5) 0;
+}
+
+.decodingBar {
+  height: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.decodingFill {
+  height: 100%;
+  background: var(--bone);
+  transition: width var(--fast) linear;
+}
+
+@media (max-width: 860px) {
+  .stage {
+    grid-template-columns: 1fr;
+    gap: var(--s6);
+    padding: var(--s6) 0;
+    min-height: 0;
+  }
+
+  .ladderColumn {
+    display: none;
+  }
+}

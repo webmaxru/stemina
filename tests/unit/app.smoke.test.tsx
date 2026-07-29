@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+import { describe, expect, it, beforeAll, afterEach } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryStemSink, type StemId, type StemResult } from '@stemina/separator';
+import { App } from '../../src/App';
+import { useSession } from '../../src/state/sessionStore';
+import { computePeaks } from '../../src/audio/peaks';
+
+/**
+ * A mount check, not a UI test.
+ *
+ * Every screen in this app is reached through a state machine that needs real
+ * audio and a real GPU, so the thing worth guarding automatically is narrow:
+ * the tree mounts, the first screen paints, and the attribution the licence
+ * requires is present in the document. Rendering is the only way to catch a
+ * broken import, a hook-order mistake, or a store selector that throws — all
+ * of which typecheck cleanly.
+ */
+
+const canvasStub = new Proxy(
+  {},
+  {
+    get: (_target, key) => {
+      if (key === 'canvas') return undefined;
+      if (key === 'measureText') return () => ({ width: 0 });
+      if (key === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+      return () => undefined;
+    },
+    set: () => true,
+  },
+);
+
+beforeAll(() => {
+  // jsdom ships none of the observation APIs a canvas UI needs.
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+  globalThis.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  } as unknown as typeof ResizeObserver;
+
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+
+  HTMLCanvasElement.prototype.getContext = (() =>
+    canvasStub) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+});
+
+let root: Root | null = null;
+let host: HTMLDivElement | null = null;
+
+async function render(): Promise<string> {
+  host = document.createElement('div');
+  document.body.append(host);
+  const created = createRoot(host);
+  root = created;
+  // The async form flushes the effects the capability probe schedules, so the
+  // assertions see the settled tree rather than its first frame.
+  await act(async () => {
+    created.render(<App />);
+  });
+  return host.innerHTML;
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+  root = null;
+  host = null;
+  useSession.setState({
+    phase: 'idle',
+    track: null,
+    audio: null,
+    inputPeaks: null,
+    progress: null,
+    load: null,
+    stems: [],
+    sink: null,
+    resultDevice: null,
+    elapsedMs: null,
+    failure: null,
+    fallbackNotice: null,
+  });
+});
+
+const SAMPLE_RATE = 44100;
+const LENGTH = SAMPLE_RATE * 2;
+
+function tone(frequency: number, gain: number): Float32Array {
+  const out = new Float32Array(LENGTH);
+  for (let i = 0; i < LENGTH; i += 1) {
+    out[i] = Math.sin((2 * Math.PI * frequency * i) / SAMPLE_RATE) * gain;
+  }
+  return out;
+}
+
+/** A decoded track, shaped exactly as `decodeAudioFile` returns one. */
+function decodedTrack() {
+  const left = tone(220, 0.6);
+  const right = tone(221, 0.6);
+  return {
+    audio: {
+      left,
+      right,
+      lengthSamples: LENGTH,
+      durationSeconds: LENGTH / SAMPLE_RATE,
+      sourceSampleRate: 48000,
+      sourceChannels: 2,
+      resampled: true,
+    },
+    inputPeaks: computePeaks(left, right),
+    track: {
+      name: 'nightshift.mp3',
+      sizeBytes: 5_242_880,
+      durationSeconds: LENGTH / SAMPLE_RATE,
+      sourceSampleRate: 48000,
+      sourceChannels: 2,
+      resampled: true,
+    },
+  };
+}
+
+/** Real stems from the real sink, so the studio gets data it would see live. */
+async function separated(): Promise<{ sink: MemoryStemSink; stems: readonly StemResult[] }> {
+  const ids: readonly StemId[] = ['bass', 'drums', 'vocals', 'guitar', 'piano', 'other'];
+  const sink = new MemoryStemSink();
+  await sink.begin(ids, LENGTH, SAMPLE_RATE);
+  for (let index = 0; index < ids.length; index += 1) {
+    const gain = index === 4 ? 0 : 0.5 / (index + 1);
+    await sink.write(index, 0, tone(110 * (index + 1), gain), tone(110 * (index + 1) + 1, gain));
+  }
+  return { sink, stems: await sink.finish() };
+}
+
+describe('App', () => {
+  it('mounts and lands on the file-picking screen', async () => {
+    const html = await render();
+    expect(html).toContain('Stemina');
+    expect(html.toLowerCase()).toContain('drop');
+  });
+
+  it('renders a file input that only accepts audio', async () => {
+    await render();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(input).not.toBeNull();
+    expect(input?.accept).toContain('audio');
+  });
+
+  it('carries the model attribution the licence requires', async () => {
+    const html = await render();
+    expect(html).toContain('huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx');
+    expect(html).toContain('lucidrains/BS-RoFormer');
+    expect(html).toContain('ZFTurbo/Music-Source-Separation-Training');
+  });
+
+  it('states plainly that nothing is uploaded', async () => {
+    const html = await render();
+    expect(html).toContain('There is no server.');
+  });
+
+  it('shows the track and its settings once a file is decoded', async () => {
+    useSession.setState({ phase: 'configuring', ...decodedTrack() });
+    const html = await render();
+    expect(html).toContain('nightshift.mp3');
+    expect(html).toContain('48 kHz · stereo');
+    expect(html).toContain('44.1 kHz stereo · resampled');
+    expect(html).toContain('Separate');
+  });
+
+  it('reports progress while a run is in flight', async () => {
+    useSession.setState({
+      phase: 'running',
+      ...decodedTrack(),
+      progress: {
+        segmentsCompleted: 12,
+        segmentsTotal: 40,
+        fraction: 0.3,
+        secondsProcessed: 48,
+        secondsTotal: 160,
+        msPerSegment: 820,
+        secondsRemaining: 23,
+        realtimeFactor: 2.1,
+        bands: null,
+      },
+    });
+    const html = await render();
+    expect(html).toContain('12');
+    expect(html).toContain('40');
+  });
+
+  it('lists every stem once separation finishes', async () => {
+    const { sink, stems } = await separated();
+    useSession.setState({
+      phase: 'complete',
+      ...decodedTrack(),
+      stems,
+      sink,
+      resultDevice: 'webgpu',
+      elapsedMs: 74_000,
+    });
+    const html = await render();
+    for (const id of ['Bass', 'Drums', 'Vocals', 'Guitar', 'Piano', 'Other']) {
+      expect(html).toContain(id);
+    }
+  });
+
+  it('does not promise to keep the model when the device cannot cache it', async () => {
+    useSession.setState({ phase: 'configuring', ...decodedTrack() });
+    const html = await render();
+    // jsdom exposes no OPFS, so the probe lands on the uncacheable branch.
+    expect(html).toContain('downloads again next visit');
+    expect(html).not.toContain('once and keeps it');
+  });
+
+  it('explains a failure and offers a way out', async () => {
+    useSession.setState({
+      phase: 'failed',
+      failure: { message: 'That file has no audio track.', hint: 'Try an MP3, WAV or FLAC.' },
+    });
+    const html = await render();
+    expect(html).toContain('That file has no audio track.');
+    expect(html).toContain('Try an MP3, WAV or FLAC.');
+    expect(html).toContain('Start again');
+  });
+});

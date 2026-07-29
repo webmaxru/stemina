@@ -1,0 +1,85 @@
+.shell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  padding: 0 var(--s5);
+}
+
+.failure {
+  display: grid;
+  gap: var(--s4);
+  max-width: 34rem;
+  padding: var(--s9) 0;
+}
+
+.failureTitle {
+  font-size: var(--text-2xl);
+  line-height: 1;
+  color: var(--live);
+}
+
+.failureHint {
+  color: var(--bone-dim);
+  line-height: 1.55;
+}
+
+.about {
+  border-top: 1px solid var(--rule);
+  padding: var(--s7) var(--s5) var(--s8);
+}
+
+.aboutInner {
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--s6);
+}
+
+.aboutBlock {
+  display: grid;
+  gap: var(--s2);
+  align-content: start;
+}
+
+.aboutHeading {
+  font-size: var(--text-base);
+  letter-spacing: 0.08em;
+}
+
+.aboutText {
+  font-size: var(--text-sm);
+  color: var(--bone-dim);
+  line-height: 1.6;
+}
+
+.aboutText a {
+  color: var(--bone-dim);
+}
+
+.aboutList {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--bone-dim);
+}
+
+.colophon {
+  max-width: var(--shell-max);
+  margin: var(--s6) auto 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}

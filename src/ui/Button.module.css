@@ -1,0 +1,93 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  color: var(--bone);
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: var(--s2) var(--s5);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--rule);
+  border-color: var(--bone-faint);
+}
+
+.button:active:not(:disabled) {
+  background: var(--panel-sunk);
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* The primary action is the one lit surface on the page. */
+.primary {
+  background: var(--bone);
+  border-color: var(--bone);
+  color: var(--ink);
+}
+
+.primary:hover:not(:disabled) {
+  background: #fff;
+  border-color: #fff;
+  color: var(--ink);
+}
+
+.primary:active:not(:disabled) {
+  background: var(--bone-dim);
+  border-color: var(--bone-dim);
+}
+
+.quiet {
+  background: transparent;
+  border-color: var(--rule);
+  color: var(--bone-dim);
+}
+
+.quiet:hover:not(:disabled) {
+  color: var(--bone);
+  background: var(--panel-raised);
+}
+
+/* Stopping a run, clearing a cache: the record lamp is the only warning. */
+.danger {
+  background: transparent;
+  border-color: var(--live-sunk);
+  color: var(--live);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--live-sunk);
+  border-color: var(--live);
+  color: var(--bone);
+}
+
+.lg {
+  font-size: var(--text-lg);
+  padding: var(--s3) var(--s6);
+}
+
+.sm {
+  font-size: var(--text-sm);
+  padding: var(--s1) var(--s3);
+  letter-spacing: 0.08em;
+}
+
+.block {
+  width: 100%;
+}

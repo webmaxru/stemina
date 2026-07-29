@@ -1,0 +1,36 @@
+
+# APM dependencies
+apm_modules/
+
+# Node
+node_modules/
+.npm/
+
+# Build output
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Test output
+coverage/
+playwright-report/
+test-results/
+.playwright/
+
+# Local artefacts (audio fixtures, downloaded model weights)
+artifacts/
+*.local
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Azure Static Web Apps CLI
+.swa/

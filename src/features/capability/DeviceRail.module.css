@@ -1,0 +1,121 @@
+.rail {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  height: var(--rail-height);
+  padding: 0 var(--s5);
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--rule);
+}
+
+.mark {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-lg);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.markDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bone-faint);
+  transition: background var(--medium) var(--ease);
+}
+
+/* The record lamp. Lit only while the model is actually working. */
+.markDot[data-live='true'] {
+  background: var(--live);
+  box-shadow: 0 0 8px var(--live);
+}
+
+/* The status strip: the state of the machine, always visible, never a modal. */
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.chip::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  flex: none;
+  background: var(--bone-faint);
+  transform: rotate(45deg);
+}
+
+.chip[data-tone='good']::before {
+  background: var(--bone);
+}
+
+.chip[data-tone='warn']::before {
+  background: var(--stem-vocals);
+}
+
+.chip[data-tone='bad']::before {
+  background: var(--live);
+}
+
+.chip[data-tone='good'] {
+  color: var(--bone);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  flex-shrink: 0;
+}
+
+.probing {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+@media (max-width: 720px) {
+  .rail {
+    gap: var(--s3);
+    padding: 0 var(--s3);
+  }
+
+  .mark span:last-child {
+    display: none;
+  }
+}

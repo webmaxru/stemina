@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client", "@webgpu/types"]
+  },
+  "include": ["packages/separator/src", "packages/separator/test"]
+}

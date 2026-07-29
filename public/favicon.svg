@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Stemina">
+  <rect width="32" height="32" rx="3" fill="#0c0a09" />
+  <g fill="#ede6da">
+    <rect x="6" y="24" width="20" height="2.5" rx="0.5" />
+    <rect x="6" y="20" width="16" height="2.5" rx="0.5" opacity="0.86" />
+    <rect x="6" y="16" width="11" height="2.5" rx="0.5" opacity="0.72" />
+    <rect x="6" y="12" width="14" height="2.5" rx="0.5" opacity="0.58" />
+    <rect x="6" y="8" width="8" height="2.5" rx="0.5" opacity="0.44" />
+    <rect x="6" y="4" width="5" height="2.5" rx="0.5" opacity="0.3" />
+  </g>
+  <rect x="6" y="16" width="3" height="2.5" rx="0.5" fill="#ff4d14" />
+</svg>

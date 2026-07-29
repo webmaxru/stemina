@@ -1,0 +1,289 @@
+import { detectCapabilities, preferredDtype, type CapabilityReport } from './capability';
+import type { Device, ModelContract, ModelDtype, StemId } from './contract';
+import { evictAll, inspectCache, type DownloadProgress } from './cache/modelCache';
+import { DEFAULT_MODEL_ID, getModel } from './registry';
+import { runSeparation, type SeparationProgress } from './scheduler';
+import { MemoryStemSink } from './sink/memoryStemSink';
+import { OpfsStemSink } from './sink/opfsStemSink';
+import type { StemResult, StemSink } from './sink/stemSink';
+import type {
+  DspRequest,
+  DspResponse,
+  EngineEvent,
+  EngineRequest,
+  EngineResponse,
+} from './workers/protocol';
+import { createWorkerClient, type WorkerClient } from './workers/rpc';
+import type { SessionFallbackEvent } from './runtime/session';
+
+/**
+ * The public entry point, shaped as an `audio-to-audio` pipeline.
+ *
+ * Transformers.js cannot host this model — its spectrogram helper discards
+ * phase, it has no inverse transform, and its task table is closed to
+ * extension (see ADR-001). But its *shape* is a good one and widely
+ * understood, so the API it would have had is provided here over ONNX Runtime
+ * directly. If the upstream task ever lands, the migration is an import
+ * change rather than a rewrite.
+ */
+
+export type PipelineTask = 'audio-to-audio';
+
+export type LoadStage = 'probing' | 'downloading' | 'compiling' | 'ready';
+
+export interface LoadProgress {
+  readonly stage: LoadStage;
+  readonly download: DownloadProgress | null;
+  readonly message: string;
+}
+
+export interface PipelineOptions {
+  readonly device?: Device;
+  readonly dtype?: ModelDtype | 'auto';
+  /** Named to match the Transformers.js option of the same purpose. */
+  readonly progress_callback?: (progress: LoadProgress) => void;
+  readonly onFallback?: (event: SessionFallbackEvent) => void;
+  /** Ignore any cached copy and fetch the weights again. */
+  readonly forceRefresh?: boolean;
+  readonly signal?: AbortSignal;
+}
+
+export interface SeparateInput {
+  readonly left: Float32Array;
+  readonly right: Float32Array;
+  readonly sampleRate: number;
+  readonly lengthSamples: number;
+}
+
+export interface SeparateOptions {
+  /** Fraction of each segment shared with its neighbour. Defaults to 0.25. */
+  readonly overlap?: number;
+  /** Stems to reconstruct. Defaults to all of them. */
+  readonly stems?: readonly StemId[];
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (progress: SeparationProgress) => void;
+  /**
+   * Identifier used for on-disk storage of the result. Supplying a stable
+   * value lets a reload find the same output again.
+   */
+  readonly sessionId?: string;
+}
+
+export interface SeparationResult {
+  readonly stems: readonly StemResult[];
+  readonly sink: StemSink;
+  readonly sampleRate: number;
+  readonly lengthSamples: number;
+  readonly device: Exclude<Device, 'auto'>;
+  readonly durationMs: number;
+}
+
+export interface AudioToAudioPipeline {
+  readonly model: ModelContract;
+  readonly device: Exclude<Device, 'auto'>;
+  readonly dtype: ModelDtype;
+  readonly ortVersion: string;
+  readonly numThreads: number;
+  readonly capabilities: CapabilityReport;
+  separate(input: SeparateInput, options?: SeparateOptions): Promise<SeparationResult>;
+  dispose(): Promise<void>;
+}
+
+/**
+ * Above this many samples the result is streamed to disk rather than held in
+ * memory. Six stereo stems cost 48 bytes per input sample, so this threshold
+ * is about 600 MB of float data — past the point where a second copy for
+ * playback becomes a real risk of running the tab out of memory.
+ */
+const MEMORY_SINK_SAMPLE_LIMIT = 13_230_000; // five minutes at 44.1 kHz
+
+function spawnDspWorker(): WorkerClient<DspRequest, DspResponse, never> {
+  return createWorkerClient<DspRequest, DspResponse, never>(
+    new Worker(new URL('./workers/dsp.worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'stemina-dsp',
+    }),
+  );
+}
+
+function spawnEngineWorker(): WorkerClient<EngineRequest, EngineResponse, EngineEvent> {
+  return createWorkerClient<EngineRequest, EngineResponse, EngineEvent>(
+    new Worker(new URL('./workers/engine.worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'stemina-engine',
+    }),
+  );
+}
+
+function stageMessage(stage: LoadStage, download: DownloadProgress | null): string {
+  switch (stage) {
+    case 'probing':
+      return 'Checking what this browser can do…';
+    case 'downloading':
+      return download?.resumed
+        ? 'Resuming the model download where it left off…'
+        : 'Downloading the separation model…';
+    case 'compiling':
+      return 'Preparing the model for your GPU. This takes a moment the first time.';
+    case 'ready':
+      return 'Ready.';
+  }
+}
+
+/**
+ * Load a separation model and return something you can call.
+ *
+ * @param task only `'audio-to-audio'` is supported; the parameter exists so
+ *   the signature matches the pipeline API this deliberately imitates.
+ */
+export async function pipeline(
+  task: PipelineTask,
+  model: string = DEFAULT_MODEL_ID,
+  options: PipelineOptions = {},
+): Promise<AudioToAudioPipeline> {
+  if (task !== 'audio-to-audio') {
+    throw new Error(`Unsupported task "${task}". This pipeline only performs audio-to-audio.`);
+  }
+
+  const contract = getModel(model);
+  const report = (stage: LoadStage, download: DownloadProgress | null): void =>
+    options.progress_callback?.({ stage, download, message: stageMessage(stage, download) });
+
+  report('probing', null);
+  const capabilities = await detectCapabilities();
+  if (!capabilities.usable) {
+    throw new Error(capabilities.summary);
+  }
+
+  const dtype =
+    !options.dtype || options.dtype === 'auto' ? preferredDtype(capabilities) : options.dtype;
+
+  const engine = spawnEngineWorker();
+  const forwardDsp = spawnDspWorker();
+  const inverseDsp = spawnDspWorker();
+
+  const unsubscribe = engine.subscribe((event) => {
+    switch (event.kind) {
+      case 'download':
+        report('downloading', event.progress);
+        break;
+      case 'stage':
+        report(event.stage === 'downloading' ? 'downloading' : 'compiling', null);
+        break;
+      case 'fallback':
+        options.onFallback?.(event.event);
+        break;
+    }
+  });
+
+  let ready: EngineResponse;
+  try {
+    ready = await engine.request({
+      kind: 'init',
+      contract,
+      dtype,
+      device: options.device ?? 'auto',
+      capability: capabilities,
+      ...(options.forceRefresh ? { forceRefresh: true } : {}),
+    });
+  } catch (error) {
+    unsubscribe();
+    engine.terminate();
+    forwardDsp.terminate();
+    inverseDsp.terminate();
+    throw error;
+  }
+
+  if (ready.kind !== 'init') {
+    throw new Error('The inference worker failed to report a usable state.');
+  }
+
+  report('ready', null);
+
+  return {
+    model: contract,
+    device: ready.device,
+    dtype,
+    ortVersion: ready.ortVersion,
+    numThreads: ready.numThreads,
+    capabilities,
+
+    async separate(input, separateOptions = {}) {
+      if (input.sampleRate !== contract.sampleRate) {
+        throw new Error(
+          `This model expects ${contract.sampleRate} Hz audio but received ${input.sampleRate} Hz. Resample before calling separate().`,
+        );
+      }
+
+      const selected = resolveStems(contract, separateOptions.stems);
+      const sink = createSink(input.lengthSamples, separateOptions.sessionId);
+      await sink.begin(
+        selected.map((index) => contract.stems[index]),
+        input.lengthSamples,
+        input.sampleRate,
+      );
+
+      const startedAt = performance.now();
+      try {
+        await runSeparation({
+          contract,
+          audio: {
+            left: input.left,
+            right: input.right,
+            lengthSamples: input.lengthSamples,
+          },
+          overlap: separateOptions.overlap ?? 0.25,
+          stems: selected,
+          sink,
+          engine,
+          forwardDsp,
+          inverseDsp,
+          ...(separateOptions.signal ? { signal: separateOptions.signal } : {}),
+          ...(separateOptions.onProgress ? { onProgress: separateOptions.onProgress } : {}),
+        });
+      } catch (error) {
+        await sink.dispose();
+        throw error;
+      }
+
+      return {
+        stems: await sink.finish(),
+        sink,
+        sampleRate: input.sampleRate,
+        lengthSamples: input.lengthSamples,
+        device: ready.kind === 'init' ? ready.device : 'wasm',
+        durationMs: performance.now() - startedAt,
+      };
+    },
+
+    async dispose() {
+      unsubscribe();
+      await engine.request({ kind: 'dispose' }).catch(() => undefined);
+      engine.terminate();
+      forwardDsp.terminate();
+      inverseDsp.terminate();
+    },
+  };
+}
+
+function resolveStems(contract: ModelContract, requested?: readonly StemId[]): number[] {
+  if (!requested || requested.length === 0) return contract.stems.map((_, index) => index);
+
+  return requested.map((id) => {
+    const index = contract.stems.indexOf(id);
+    if (index < 0) {
+      throw new Error(`"${id}" is not one of this model's stems: ${contract.stems.join(', ')}.`);
+    }
+    return index;
+  });
+}
+
+function createSink(lengthSamples: number, sessionId: string | undefined): StemSink {
+  const id = sessionId ?? `run-${Date.now().toString(36)}`;
+  return lengthSamples <= MEMORY_SINK_SAMPLE_LIMIT
+    ? new MemoryStemSink()
+    : new OpfsStemSink(id);
+}
+
+/** Whether the weights for a variant are already on disk. */
+export { inspectCache, evictAll };

@@ -1,0 +1,363 @@
+import type { ModelContract, ModelDtype, ModelVariant } from '../contract';
+import { OpfsWriter, fileSize, readJson, removeFile, resolveFile, writeJson } from './opfs';
+
+/**
+ * Cached, resumable delivery of model weights.
+ *
+ * The smaller of the two weight files is 336 MiB. On a domestic connection
+ * that is minutes of downloading, and a dropped connection at 90 % is the
+ * difference between a usable app and an abandoned tab. So the download is
+ * written straight to OPFS as it arrives and every restart continues from the
+ * byte it stopped at, validated against the origin with `If-Range` so a
+ * changed remote file can never be silently stitched onto a stale prefix.
+ */
+
+const CACHE_DIR = ['models'] as const;
+
+/** Progress updates are throttled to this interval to avoid flooding React. */
+const PROGRESS_INTERVAL_MS = 100;
+
+/** Rate is smoothed over roughly this window, so the ETA does not flicker. */
+const RATE_SMOOTHING = 0.15;
+
+export interface ModelCacheEntry {
+  readonly modelId: string;
+  readonly dtype: ModelDtype;
+  /** Bytes present locally, which may be a partial prefix. */
+  readonly bytesAvailable: number;
+  readonly totalBytes: number;
+  readonly complete: boolean;
+}
+
+export interface DownloadProgress {
+  readonly bytesLoaded: number;
+  readonly totalBytes: number;
+  readonly fraction: number;
+  /** Smoothed transfer rate in bytes per second, or null before a first estimate. */
+  readonly bytesPerSecond: number | null;
+  /** Seconds remaining, or null when the rate is not yet known. */
+  readonly secondsRemaining: number | null;
+  /** True when the transfer picked up from a previously cached prefix. */
+  readonly resumed: boolean;
+}
+
+export interface LoadModelOptions {
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (progress: DownloadProgress) => void;
+  /** Skip the cache entirely; used by the "re-download" recovery action. */
+  readonly forceRefresh?: boolean;
+}
+
+/** Metadata stored alongside a partial download so it can be validated later. */
+interface CacheMeta {
+  readonly url: string;
+  readonly totalBytes: number;
+  /** Entity tag from the origin, used with `If-Range` to make resuming safe. */
+  readonly etag: string | null;
+  readonly lastModified: string | null;
+  readonly updatedAt: number;
+}
+
+export class ModelDownloadError extends Error {
+  readonly retryable: boolean;
+
+  constructor(message: string, options: { retryable: boolean; cause?: unknown }) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
+    this.name = 'ModelDownloadError';
+    this.retryable = options.retryable;
+  }
+}
+
+function metaFileName(variant: ModelVariant): string {
+  return `${variant.fileName}.meta.json`;
+}
+
+/** What is currently on disk for one model variant. */
+export async function inspectCache(
+  contract: ModelContract,
+  dtype: ModelDtype,
+): Promise<ModelCacheEntry> {
+  const variant = contract.variants[dtype];
+  const handle = await resolveFile(CACHE_DIR, variant.fileName, false);
+  const bytesAvailable = handle ? await fileSize(handle) : 0;
+
+  return {
+    modelId: contract.id,
+    dtype,
+    // A file larger than expected is corrupt, not partially complete; report
+    // it as nothing so the UI never promises a resume that cannot happen.
+    bytesAvailable: bytesAvailable > variant.byteLength ? 0 : bytesAvailable,
+    totalBytes: variant.byteLength,
+    complete: bytesAvailable === variant.byteLength,
+  };
+}
+
+/** Remove one cached variant. */
+export async function evictModel(contract: ModelContract, dtype: ModelDtype): Promise<void> {
+  const variant = contract.variants[dtype];
+  await removeFile(CACHE_DIR, variant.fileName);
+  await removeFile(CACHE_DIR, metaFileName(variant));
+}
+
+/** Remove every cached variant of a model. */
+export async function evictAll(contract: ModelContract): Promise<void> {
+  for (const dtype of Object.keys(contract.variants) as ModelDtype[]) {
+    await evictModel(contract, dtype);
+  }
+}
+
+/**
+ * Fetch model weights, using and updating the local cache.
+ *
+ * Resolves to the complete file as bytes. The buffer is large by design —
+ * ONNX Runtime needs the whole graph — so callers should hand it straight to
+ * the session factory and drop their reference.
+ */
+export async function loadModelWeights(
+  contract: ModelContract,
+  dtype: ModelDtype,
+  options: LoadModelOptions = {},
+): Promise<Uint8Array> {
+  const variant = contract.variants[dtype];
+  const { signal, onProgress, forceRefresh } = options;
+
+  if (forceRefresh) await evictModel(contract, dtype);
+
+  const handle = await resolveFile(CACHE_DIR, variant.fileName, true);
+  if (!handle) {
+    // No OPFS: fall back to a plain in-memory fetch. Slower on repeat visits
+    // but functional, which matters for private windows and older browsers.
+    return fetchWholeModel(variant, signal, onProgress);
+  }
+
+  let bytesOnDisk = await fileSize(handle);
+  if (bytesOnDisk === variant.byteLength) {
+    onProgress?.({
+      bytesLoaded: bytesOnDisk,
+      totalBytes: variant.byteLength,
+      fraction: 1,
+      bytesPerSecond: null,
+      secondsRemaining: 0,
+      resumed: true,
+    });
+    return readEntireFile(handle);
+  }
+
+  if (bytesOnDisk > variant.byteLength) bytesOnDisk = 0;
+
+  const meta = await readJson<CacheMeta>(CACHE_DIR, metaFileName(variant));
+  // A prefix is only resumable if it came from the same URL; otherwise start
+  // over rather than risk splicing two different files together.
+  const resumeFrom = bytesOnDisk > 0 && meta?.url === variant.url ? bytesOnDisk : 0;
+
+  await streamToCache(variant, handle, resumeFrom, meta, signal, onProgress);
+  return readEntireFile(handle);
+}
+
+async function readEntireFile(handle: FileSystemFileHandle): Promise<Uint8Array> {
+  const file = await handle.getFile();
+  return new Uint8Array(await file.arrayBuffer());
+}
+
+/**
+ * Build the request init, honouring a resume point.
+ *
+ * `If-Range` is the important part: if the origin's copy has changed since the
+ * partial download began, the server answers 200 with the whole file instead
+ * of 206, and the writer restarts at zero automatically.
+ */
+function buildRequestInit(
+  resumeFrom: number,
+  meta: CacheMeta | null,
+  signal: AbortSignal | undefined,
+): RequestInit {
+  const init: RequestInit = {
+    mode: 'cors',
+    credentials: 'omit',
+    redirect: 'follow',
+  };
+  if (signal) init.signal = signal;
+
+  if (resumeFrom > 0) {
+    const headers: Record<string, string> = { Range: `bytes=${resumeFrom}-` };
+    const validator = meta?.etag ?? meta?.lastModified;
+    if (validator) headers['If-Range'] = validator;
+    init.headers = headers;
+  }
+
+  return init;
+}
+
+async function streamToCache(
+  variant: ModelVariant,
+  handle: FileSystemFileHandle,
+  requestedResume: number,
+  meta: CacheMeta | null,
+  signal: AbortSignal | undefined,
+  onProgress: ((progress: DownloadProgress) => void) | undefined,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(variant.url, buildRequestInit(requestedResume, meta, signal));
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    throw new ModelDownloadError(
+      'Could not reach the model host. Check your connection and try again.',
+      { retryable: true, cause: error },
+    );
+  }
+
+  if (!response.ok) {
+    throw new ModelDownloadError(
+      `The model host responded with ${response.status} ${response.statusText}.`,
+      // 4xx other than 408/429 means the request itself is wrong; retrying
+      // would just fail the same way.
+      { retryable: response.status >= 500 || response.status === 408 || response.status === 429 },
+    );
+  }
+
+  // 206 means the range was honoured. Anything else means we are receiving the
+  // whole file, so the previous prefix must be discarded.
+  const resumed = response.status === 206 && requestedResume > 0;
+  const startAt = resumed ? requestedResume : 0;
+
+  await writeJson(CACHE_DIR, metaFileName(variant), {
+    url: variant.url,
+    totalBytes: variant.byteLength,
+    etag: response.headers.get('ETag'),
+    lastModified: response.headers.get('Last-Modified'),
+    updatedAt: Date.now(),
+  } satisfies CacheMeta);
+
+  if (!response.body) {
+    throw new ModelDownloadError('The model host returned an empty response.', {
+      retryable: true,
+    });
+  }
+
+  const writer = await OpfsWriter.open(handle, startAt);
+  const reader = response.body.getReader();
+
+  let bytesLoaded = startAt;
+  let rate: number | null = null;
+  let lastTick = performance.now();
+  let lastBytes = bytesLoaded;
+  let lastReport = 0;
+
+  const report = (force: boolean): void => {
+    if (!onProgress) return;
+    const now = performance.now();
+    if (!force && now - lastReport < PROGRESS_INTERVAL_MS) return;
+    lastReport = now;
+
+    const elapsed = (now - lastTick) / 1000;
+    if (elapsed > 0.2) {
+      const instant = (bytesLoaded - lastBytes) / elapsed;
+      rate = rate === null ? instant : rate + RATE_SMOOTHING * (instant - rate);
+      lastTick = now;
+      lastBytes = bytesLoaded;
+    }
+
+    const remaining = variant.byteLength - bytesLoaded;
+    onProgress({
+      bytesLoaded,
+      totalBytes: variant.byteLength,
+      fraction: Math.min(1, bytesLoaded / variant.byteLength),
+      bytesPerSecond: rate,
+      secondsRemaining: rate && rate > 0 ? Math.max(0, remaining / rate) : null,
+      resumed,
+    });
+  };
+
+  report(true);
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (signal?.aborted) throw abortError();
+      await writer.write(value);
+      bytesLoaded += value.byteLength;
+      report(false);
+    }
+    await writer.close();
+  } catch (error) {
+    // Keep the partial file: it is precisely what the next attempt resumes from.
+    await writer.abandon();
+    await reader.cancel().catch(() => undefined);
+    if (isAbort(error)) throw error;
+    throw new ModelDownloadError('The model download was interrupted. It will resume where it stopped.', {
+      retryable: true,
+      cause: error,
+    });
+  }
+
+  const finalSize = await fileSize(handle);
+  if (finalSize !== variant.byteLength) {
+    await removeFile(CACHE_DIR, variant.fileName);
+    await removeFile(CACHE_DIR, metaFileName(variant));
+    throw new ModelDownloadError(
+      `The downloaded model is ${finalSize} bytes but should be ${variant.byteLength}. The partial copy has been discarded.`,
+      { retryable: true },
+    );
+  }
+
+  report(true);
+}
+
+/** Whole-file fetch for environments without OPFS. */
+async function fetchWholeModel(
+  variant: ModelVariant,
+  signal: AbortSignal | undefined,
+  onProgress: ((progress: DownloadProgress) => void) | undefined,
+): Promise<Uint8Array> {
+  const response = await fetch(variant.url, buildRequestInit(0, null, signal));
+
+  if (!response.ok || !response.body) {
+    throw new ModelDownloadError(
+      `The model host responded with ${response.status} ${response.statusText}.`,
+      { retryable: response.status >= 500 },
+    );
+  }
+
+  const buffer = new Uint8Array(variant.byteLength);
+  const reader = response.body.getReader();
+  let offset = 0;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (offset + value.byteLength > buffer.byteLength) {
+      throw new ModelDownloadError('The model host returned more data than expected.', {
+        retryable: false,
+      });
+    }
+    buffer.set(value, offset);
+    offset += value.byteLength;
+    onProgress?.({
+      bytesLoaded: offset,
+      totalBytes: variant.byteLength,
+      fraction: offset / variant.byteLength,
+      bytesPerSecond: null,
+      secondsRemaining: null,
+      resumed: false,
+    });
+  }
+
+  if (offset !== variant.byteLength) {
+    throw new ModelDownloadError(
+      `The downloaded model is ${offset} bytes but should be ${variant.byteLength}.`,
+      { retryable: true },
+    );
+  }
+
+  return buffer;
+}
+
+function isAbort(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
+function abortError(): DOMException {
+  return new DOMException('The model download was cancelled.', 'AbortError');
+}

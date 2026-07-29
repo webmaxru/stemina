@@ -1,0 +1,138 @@
+import { useEffect } from 'react';
+import { BS_ROFORMER_SW_6STEM } from '@stemina/separator';
+import { useSession } from './state/sessionStore';
+import { usePlayer } from './state/playerStore';
+import { DeviceRail } from './features/capability/DeviceRail';
+import { DropStage } from './features/ingest/DropStage';
+import { ConfigureStage } from './features/configure/ConfigureStage';
+import { RunStage } from './features/run/RunStage';
+import { Studio } from './features/studio/Studio';
+import { Button } from './ui/Button';
+import styles from './App.module.css';
+
+/**
+ * One work surface, four states.
+ *
+ * The frame stays put — the rail on top, the same margins, the same rhythm —
+ * and only the surface changes, so moving from dropping a file to hearing the
+ * stems never feels like arriving at a different website.
+ */
+
+export function App() {
+  const phase = useSession((state) => state.phase);
+  const failure = useSession((state) => state.failure);
+  const stems = useSession((state) => state.stems);
+  const sink = useSession((state) => state.sink);
+  const reset = useSession((state) => state.reset);
+  const attach = usePlayer((state) => state.attach);
+  const detach = usePlayer((state) => state.detach);
+
+  useEffect(() => {
+    if (phase === 'complete' && sink && stems.length > 0) attach(stems, sink);
+    else if (phase !== 'complete') detach();
+  }, [phase, sink, stems, attach, detach]);
+
+  return (
+    <div className={styles.shell}>
+      <DeviceRail />
+
+      <main className={styles.main}>
+        {phase === 'failed' && failure ? (
+          <div className={styles.failure} role="alert">
+            <span className="eyebrow">Stopped</span>
+            <h1 className={styles.failureTitle}>{failure.message}</h1>
+            <p className={styles.failureHint}>{failure.hint}</p>
+            <div>
+              <Button variant="primary" onClick={reset}>
+                Start again
+              </Button>
+            </div>
+          </div>
+        ) : phase === 'complete' ? (
+          <Studio />
+        ) : phase === 'loading' || phase === 'running' ? (
+          <RunStage />
+        ) : phase === 'configuring' ? (
+          <ConfigureStage />
+        ) : (
+          <DropStage />
+        )}
+      </main>
+
+      <About />
+    </div>
+  );
+}
+
+function About() {
+  const { attribution, displayName, stems, chunkSamples, sampleRate } = BS_ROFORMER_SW_6STEM;
+
+  return (
+    <footer className={styles.about} id="about">
+      <div className={styles.aboutInner}>
+        <div className={styles.aboutBlock}>
+          <h2 className={`eyebrow ${styles.aboutHeading}`}>How it works</h2>
+          <p className={styles.aboutText}>
+            Your track is resampled to {(sampleRate / 1000).toFixed(1)} kHz stereo and cut into{' '}
+            {(chunkSamples / sampleRate).toFixed(0)}-second segments. Each segment is turned into a
+            complex spectrogram in a worker, masked by the model on your graphics card, and turned back
+            into audio. Segments are cross-faded so the joins are inaudible.
+          </p>
+        </div>
+
+        <div className={styles.aboutBlock}>
+          <h2 className={`eyebrow ${styles.aboutHeading}`}>Privacy</h2>
+          <p className={styles.aboutText}>
+            There is no server. Nothing you open is uploaded, and no audio leaves this tab. The only
+            network request Stemina makes is fetching the model itself, once, and caching it on this
+            device.
+          </p>
+        </div>
+
+        <div className={styles.aboutBlock}>
+          <h2 className={`eyebrow ${styles.aboutHeading}`}>Model</h2>
+          <p className={styles.aboutText}>
+            <a href={attribution.modelCard} target="_blank" rel="noreferrer noopener">
+              {displayName}
+            </a>{' '}
+            — {stems.length} stems, run with ONNX Runtime Web.
+          </p>
+        </div>
+
+        <div className={styles.aboutBlock}>
+          <h2 className={`eyebrow ${styles.aboutHeading}`}>Credits</h2>
+          <ul className={styles.aboutList}>
+            <li>
+              <a href={attribution.architecture.url} target="_blank" rel="noreferrer noopener">
+                {attribution.architecture.name}
+              </a>{' '}
+              — architecture
+            </li>
+            <li>
+              <a href={attribution.trainingFramework.url} target="_blank" rel="noreferrer noopener">
+                {attribution.trainingFramework.name}
+              </a>{' '}
+              — training framework
+            </li>
+            <li>
+              <a href={attribution.checkpoint.url} target="_blank" rel="noreferrer noopener">
+                {attribution.checkpoint.name}
+              </a>{' '}
+              — checkpoint
+            </li>
+            <li>
+              <a href={attribution.onnxExport.url} target="_blank" rel="noreferrer noopener">
+                {attribution.onnxExport.name}
+              </a>{' '}
+              — ONNX export
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <p className={styles.colophon}>
+        Stemina · separation in the browser · nothing uploaded, nothing stored anywhere but here
+      </p>
+    </footer>
+  );
+}

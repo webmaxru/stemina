@@ -1,0 +1,106 @@
+/**
+ * Stemina's separation engine.
+ *
+ * A browser-only implementation of BS-RoFormer source separation: the model
+ * runs on WebGPU where it can and on WebAssembly where it cannot, the spectral
+ * transforms run in JavaScript workers, and nothing ever leaves the machine.
+ *
+ * The package is deliberately free of UI concerns — no React, no store, no DOM
+ * beyond the platform APIs it needs — so it can be lifted into a different
+ * front end, or a different project, unchanged.
+ */
+
+export {
+  pipeline,
+  type AudioToAudioPipeline,
+  type LoadProgress,
+  type LoadStage,
+  type PipelineOptions,
+  type PipelineTask,
+  type SeparateInput,
+  type SeparateOptions,
+  type SeparationResult,
+} from './pipeline';
+
+export {
+  BS_ROFORMER_SW_6STEM,
+  DEFAULT_DTYPE,
+  DEFAULT_MODEL_ID,
+  getModel,
+  listModels,
+} from './registry';
+
+export {
+  frameCount,
+  frequencyBins,
+  inputSpecShape,
+  outputSpecShape,
+  specTensorLength,
+  type Device,
+  type GraphIoNames,
+  type ModelAttribution,
+  type ModelContract,
+  type ModelDtype,
+  type ModelVariant,
+  type StemId,
+  type StftParams,
+} from './contract';
+
+export {
+  detectCapabilities,
+  preferredDtype,
+  type CapabilityReport,
+  type CapabilityStatus,
+  type MediaReport,
+  type StorageReport,
+  type WasmReport,
+  type WebGpuReport,
+} from './capability';
+
+export {
+  evictAll,
+  evictModel,
+  inspectCache,
+  ModelDownloadError,
+  type DownloadProgress,
+  type ModelCacheEntry,
+} from './cache/modelCache';
+
+export { isOpfsAvailable, requestPersistence } from './cache/opfs';
+
+export { segmentCount, type SeparationProgress } from './scheduler';
+
+export { BAND_COUNT, bandEdges, bandEnergies } from './dsp/bandEnergy';
+
+export {
+  PEAK_BUCKET_SAMPLES,
+  type StemPeaks,
+  type StemResult,
+  type StemSink,
+} from './sink/stemSink';
+
+export { MemoryStemSink } from './sink/memoryStemSink';
+export { OpfsStemSink } from './sink/opfsStemSink';
+
+export {
+  SessionCreationError,
+  type SessionFallbackEvent,
+  type SessionFallbackReason,
+} from './runtime/session';
+
+export { ForwardStft, reflectIndex } from './dsp/stft';
+export { InverseStft } from './dsp/istft';
+
+export {
+  availableFormats,
+  describeFormat,
+  encodeStem,
+  EXPORT_FORMATS,
+  safeBaseName,
+  stemFileName,
+  type EncodeOptions,
+  type ExportFormat,
+  type ExportFormatDescriptor,
+} from './encode/audioExport';
+
+export { createZip, zipFileName, type ZipEntry, type ZipOptions } from './encode/zip';

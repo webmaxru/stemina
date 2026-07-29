@@ -1,0 +1,66 @@
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s3) var(--s5);
+  border-bottom: 1px solid var(--rule);
+}
+
+.title {
+  font-size: var(--text-lg);
+  letter-spacing: 0.02em;
+}
+
+.body {
+  padding: var(--s5);
+}
+
+.flush {
+  padding: 0;
+}
+
+/* A field is one labelled value in a readout. Label above, value below, both
+   left-aligned so a row of them scans as a column of numbers. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+.fieldValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  color: var(--bone);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fieldGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--s4) var(--s5);
+}
+
+.note {
+  font-size: var(--text-sm);
+  color: var(--bone-dim);
+  line-height: 1.5;
+}

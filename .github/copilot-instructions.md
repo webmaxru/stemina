@@ -1,0 +1,133 @@
+- ALWAYS update this instructions file if you found any gotchas, solutions, needed clarifications while running development session - to make sure next time you will not waste time on the same issues
+- After every operation send email report on what was done to salnikov@gmail.com
+- Host on Azure using free tiers of either Azure Static Webapps or Azure Container Apps
+- In case of internet connection failure, try again in 5 minutes
+- If possible, use JavaScript based frameworks and libraries both for frontend and backend
+
+---
+
+# Stemina — project notes
+
+Purely client-side browser app. An MP3 goes in, six separated stems come out,
+and nothing is uploaded. React 19 + Vite 7 + TypeScript strict, ONNX Runtime
+Web on WebGPU with a WASM fallback, deployed to Azure Static Web Apps.
+
+## Commands that work
+
+```
+npm run dev          # vite, with the isolation headers the app needs
+npm run build        # typecheck + vite build
+npm run typecheck    # both tsconfig projects, --noEmit
+npx eslint .         # lint (there is no npm script alias)
+npx vitest run       # 67 tests: DSP, scheduler, and app render smoke tests
+node scripts/check-isolation.mjs   # post-build assertion, runs in CI
+```
+
+## Gotchas found the hard way
+
+### The model
+
+- **The 176,400-sample trace length is rigid.** BS-RoFormer caches rotary
+  embeddings by sequence length. Feeding a different `T` does not error — it
+  silently produces wrong audio. Chunk size is not a tunable.
+- **The graph always emits all six stems.** Letting someone deselect stems
+  saves iSTFT, memory and encode time; it saves *no* GPU time. The UI says so
+  rather than implying a speed-up that will not happen.
+- Stem order is fixed by the export: `bass, drums, other, vocals, guitar,
+  piano`. Display order is a separate concern.
+- Inputs are `spec_real`/`spec_imag` `[1, 2, 1025, 345]` float32; outputs are
+  `[1, 6, 2, 1025, 345]`. 44.1 kHz stereo, nFft 2048, hop 512, hann,
+  `center=true`, `normalized=false`.
+
+### Transformers.js cannot host this model (ADR-0001)
+
+Verified against v3.8.1 source, not guessed:
+
+- `SUPPORTED_TASKS` is a module-local frozen object, so a custom task cannot be
+  registered from outside; the PR that would allow it is unmerged.
+- There is no `audio-to-audio` task and no iSTFT anywhere in the library.
+- **`spectrogram()` discards phase** — it writes `re**2 + im**2` into its output
+  even when `power: null`. That alone makes phase-sensitive separation
+  impossible. This is the blocker; everything else is secondary.
+- `config.json` is fetched as a hard requirement and weight paths are
+  constructed, so a bare `.onnx` repo cannot be loaded.
+
+Use `onnxruntime-web` directly. The engine exposes a Transformers.js-shaped
+facade (`pipeline('audio-to-audio', …)`, `progress_callback`) so the ergonomics
+survive even though the library does not.
+
+### Cross-origin isolation (ADR-0004)
+
+- `COOP: same-origin` + `COEP: require-corp` are required for SharedArrayBuffer,
+  which is what gives ORT more than one WASM thread.
+- `require-corp` does **not** block the Hugging Face weight download. The CORP
+  check applies only to `no-cors` requests; the HF CDN sends
+  `Access-Control-Allow-Origin: *` and supports range requests.
+- **`require-corp` *does* block Google Fonts.** Stylesheet and font requests
+  from the CDN are `no-cors` and fail. Fonts are self-hosted through
+  `@fontsource/*` npm packages, imported in `main.tsx`. Do not "simplify" this
+  back to a `<link>` tag.
+- The headers must exist in three places or local and production diverge:
+  `vite.config.ts` `server.headers`, the same for `preview`, and
+  `public/staticwebapp.config.json` `globalHeaders`. `scripts/check-isolation.mjs`
+  asserts the third one after every build.
+- This is why the app is on Azure Static Web Apps and not GitHub Pages: Pages
+  cannot set response headers.
+
+### ONNX Runtime Web packaging
+
+- The bare `onnxruntime-web` import resolves to `dist/ort.bundle.min.mjs`, the
+  *bundler* build. It inlines its own JS glue and references the binary through
+  `new URL('…jsep.wasm', import.meta.url)`, which Vite turns into a hashed
+  same-origin asset automatically.
+- **Do not set `env.wasm.wasmPaths`.** An earlier version copied
+  `node_modules/onnxruntime-web/dist/*.{wasm,mjs}` into `/ort/` and pointed at
+  it. That shipped 93 MB of unused variants (dist went from 31 MB to 124 MB) and
+  made a wrapper/binary version skew possible, which surfaces much later as an
+  opaque "no available backend".
+- `optimizeDeps.exclude: ['onnxruntime-web']` is load-bearing: esbuild
+  pre-bundling mangles the dynamic wasm and worker URL resolution.
+- Only one `.wasm` is needed. The jsep build serves both the WebGPU and the
+  plain WASM execution providers.
+
+### TypeScript
+
+- **`tsc -b` with project references fails as `TS6310`** when the base config
+  sets `noEmit: true` and a referenced project sets `composite: true`. The fix
+  is not to fight it: drop `composite`/`references` entirely, add a `paths`
+  mapping for `@stemina/separator`, and run `tsc -p … --noEmit` per project.
+- `exactOptionalPropertyTypes` forbids `{ headers: undefined }` in a
+  `RequestInit`. Build the object conditionally.
+- TS 5.7+ makes typed arrays generic over their buffer. `AudioBuffer.copyToChannel`
+  demands `Float32Array<ArrayBuffer>` and rejects a plain `Float32Array` (which
+  widens to `ArrayBufferLike`). `buffer.getChannelData(n).set(data)` does the
+  same job with no cast.
+- lib.dom is missing `createSyncAccessHandle` and async directory iteration;
+  ambient declarations live in `packages/separator/src/filesystem.d.ts`.
+- `@webgpu/types` is a separate install. `noUncheckedIndexedAccess` is
+  deliberately off — the DSP code indexes hot loops constantly.
+
+### React
+
+- `react-hooks/refs` rejects writing a ref during render. The pattern for
+  feeding a `requestAnimationFrame` loop without re-rendering is a `useEffect`
+  with **no dependency array**, which runs after every commit.
+
+### Testing a browser-only app
+
+- There is no browser automation in this environment. The workable substitute
+  is `jsdom` through the existing Vitest runner: stub `ResizeObserver`,
+  `matchMedia` and `HTMLCanvasElement.prototype.getContext`, then mount `<App/>`
+  with `react-dom/client` and drive `useSession.setState` to reach each phase.
+  This found a real copy bug that typechecking could not.
+- Use the async form of `act` — the capability probe resolves in a microtask
+  and the sync form leaves warnings and a half-rendered tree.
+
+### Environment
+
+- Plan mode blocks `npm` and `curl.exe`.
+- `registry.npmjs.org` is unreachable via `Invoke-RestMethod`, but the `npm` CLI
+  itself works.
+- Background sub-agents returned empty output twice. Do the work directly.
+- There is no email tool. The report for `salnikov@gmail.com` is written to the
+  session folder instead.

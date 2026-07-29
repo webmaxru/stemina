@@ -1,0 +1,19 @@
+{
+  "name": "@stemina/separator",
+  "version": "0.1.0",
+  "description": "Browser audio source separation on ONNX Runtime Web. A Transformers.js-shaped audio-to-audio pipeline that Transformers.js itself cannot provide.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "fflate": "^0.8.2",
+    "mediabunny": "^1.31.0",
+    "onnxruntime-web": "^1.24.0"
+  }
+}

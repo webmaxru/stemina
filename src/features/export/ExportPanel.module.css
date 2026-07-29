@@ -1,0 +1,121 @@
+.grid {
+  display: grid;
+  gap: var(--s4);
+}
+
+.formats {
+  display: flex;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.format {
+  display: grid;
+  gap: 2px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel-sunk);
+  cursor: pointer;
+  text-align: left;
+}
+
+.format[data-on='true'] {
+  border-color: var(--bone-faint);
+  background: var(--panel-raised);
+}
+
+.format:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.formatName {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.formatNote {
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+  max-width: 18rem;
+  line-height: 1.4;
+}
+
+.rows {
+  display: grid;
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  background: var(--panel);
+}
+
+.rowSwatch {
+  width: 3px;
+  height: 1.1rem;
+  background: var(--stem);
+  flex: none;
+}
+
+.rowName {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  flex: 1;
+}
+
+.rowMeta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  gap: var(--s3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.status {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+}
+
+.bar {
+  height: 2px;
+  background: var(--rule);
+  overflow: hidden;
+  flex: 1;
+  min-width: 6rem;
+}
+
+.fill {
+  height: 100%;
+  background: var(--bone);
+  transition: width var(--fast) linear;
+}
+
+.unavailable {
+  font-size: var(--text-sm);
+  color: var(--bone-faint);
+  line-height: 1.5;
+}

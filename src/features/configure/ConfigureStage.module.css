@@ -1,0 +1,207 @@
+.wrap {
+  display: grid;
+  gap: var(--s5);
+  padding: var(--s6) 0 var(--s8);
+}
+
+.trackHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s5);
+  flex-wrap: wrap;
+}
+
+.trackName {
+  font-size: var(--text-2xl);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.waveShell {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--panel-sunk);
+  padding: var(--s3);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--s5);
+  align-items: start;
+}
+
+.group {
+  display: grid;
+  gap: var(--s4);
+}
+
+.groupLabel {
+  display: block;
+}
+
+/* Stem chips: the six colours appear here for the first time and mean the same
+   thing everywhere after. */
+.stemGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--s2);
+}
+
+.stem {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel-sunk);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--fast) var(--ease);
+}
+
+.stem:hover {
+  border-color: var(--rule-bright);
+}
+
+.stem[data-on='true'] {
+  border-color: color-mix(in srgb, var(--stem) 55%, transparent);
+  background: color-mix(in srgb, var(--stem) 8%, var(--panel-sunk));
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  background: var(--stem);
+  opacity: 0.25;
+  transition: opacity var(--fast) var(--ease);
+}
+
+.stem[data-on='true'] .swatch {
+  opacity: 1;
+}
+
+.stemText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stemName {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-base);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.stemHint {
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variants {
+  display: grid;
+  gap: var(--s2);
+}
+
+.variant {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel-sunk);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+}
+
+.variant[data-on='true'] {
+  border-color: var(--bone-faint);
+  background: var(--panel-raised);
+}
+
+.variantRadio {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  flex: none;
+  border: 1px solid var(--rule-bright);
+  border-radius: 50%;
+}
+
+.variant[data-on='true'] .variantRadio {
+  border-color: var(--bone);
+  background: radial-gradient(circle, var(--bone) 0 40%, transparent 45%);
+}
+
+.variantBody {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.variantName {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.variantNote {
+  font-size: var(--text-xs);
+  color: var(--bone-dim);
+  line-height: 1.45;
+}
+
+.slider {
+  width: 100%;
+  accent-color: var(--bone);
+}
+
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+}
+
+.sliderValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  color: var(--bone-dim);
+  min-width: 6.5rem;
+  text-align: right;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  padding-top: var(--s2);
+}
+
+.truth {
+  font-size: var(--text-sm);
+  color: var(--bone-faint);
+  line-height: 1.5;
+  border-left: 1px solid var(--rule-bright);
+  padding-left: var(--s3);
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}

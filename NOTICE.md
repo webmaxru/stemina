@@ -1,0 +1,65 @@
+# NOTICE
+
+Stemina is an original work. This file records what it stands on.
+
+## The model
+
+Stemina performs no training of its own. It downloads and executes a published
+ONNX model at run time, directly in the browser, from the Hugging Face CDN.
+
+**`elicwhite/bs-roformer-sw-6stem-onnx`**
+<https://huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx>
+
+That export exists because of a chain of prior work:
+
+| Contribution | Project |
+| --- | --- |
+| The BS-RoFormer architecture — band-split transformer with rotary position embeddings | [`lucidrains/BS-RoFormer`](https://github.com/lucidrains/BS-RoFormer) (MIT) |
+| The training and inference framework the checkpoint came from | [`ZFTurbo/Music-Source-Separation-Training`](https://github.com/ZFTurbo/Music-Source-Separation-Training) (MIT) |
+| The six-stem `BS-ROFO-SW` checkpoint rehost | [`jarredou/BS-ROFO-SW-Fixed`](https://huggingface.co/jarredou/BS-ROFO-SW-Fixed) |
+| The ONNX export Stemina consumes, and the graph rewrites that make it run on the WebGPU execution provider | [`elicwhite/bs-roformer-sw-6stem-onnx`](https://huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx) |
+
+The original `BS-ROFO-SW` checkpoint's provenance is not fully documented
+upstream. Stemina passes that ambiguity along rather than papering over it: if
+you intend to use separated output commercially, satisfy yourself about the
+licence of the weights.
+
+## On the reference application
+
+A prior browser demo of this model exists at
+[`elicwhite/bs-roformer-web`](https://github.com/elicwhite/bs-roformer-web).
+
+Stemina is **not** derived from it, and shares no code with it. What Stemina
+uses is the *model* and its *published interface contract* — tensor names,
+tensor shapes, STFT parameters and stem ordering — all of which are documented
+on the model card as the model's public interface. Reading a model card is not
+deriving from an application.
+
+Everything Stemina does with that contract is its own: the FFT, the real-pair
+packing scheme, the streaming sink, the scheduler, the worker protocol, the
+encoders, and the entire user interface. Several of these are deliberately
+different in kind, not merely in expression — see
+[`docs/adr/0003-original-implementation.md`](docs/adr/0003-original-implementation.md).
+
+Credit is given here because the lineage is MIT and because it is the right
+thing to do. Attribution is not an admission of derivation.
+
+## Third-party software
+
+Stemina ships the following at run time. Each retains its own licence.
+
+| Package | Purpose | Licence |
+| --- | --- | --- |
+| [`onnxruntime-web`](https://github.com/microsoft/onnxruntime) | Model execution on WebGPU and WebAssembly | MIT |
+| [`mediabunny`](https://github.com/Vanilagy/mediabunny) | Audio decoding and every export format | MPL-2.0 |
+| [`fflate`](https://github.com/101arrowz/fflate) | ZIP archiving | MIT |
+| [`react`](https://github.com/facebook/react) | User interface | MIT |
+| [`zustand`](https://github.com/pmndrs/zustand) | State management | MIT |
+
+The ONNX Runtime WebAssembly binaries are copied into the deployed site rather
+than loaded from a CDN, so the exact bytes that run are the exact bytes that
+were built and reviewed.
+
+## Stemina
+
+Copyright © Stemina contributors. Released under the MIT Licence.
