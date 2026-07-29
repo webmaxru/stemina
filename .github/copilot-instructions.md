@@ -639,6 +639,30 @@ segments analyse on grids offset by 0.4 hop, so their artefacts differ and
 partly cancel. `ConfigureStage`'s copy now says this instead of talking about
 seams, which is not what a user with ticks is hearing.
 
+**The lever the _user_ has is a low-pass, and its cost was measured** — this is
+the strongest mitigation and it is free on the right stem. Splitting each stem
+at a range of corner frequencies with a linear-phase 4096-point overlap-add
+filter (`.test/tradeoff.mjs`; linear phase matters, a minimum-phase filter
+smears the transients being measured) gives, for the bass stem:
+
+| fc    | discarded band RMS | stem level lost | tick peak in band | band peak above its own median |
+| ----- | ------------------ | --------------- | ----------------- | ------------------------------ |
+| 3 kHz | −73.3 dBFS         | < 0.001 dB      | −27.6 dBFS        | 54.5 dB                        |
+| 5 kHz | −83.4 dBFS         | < 0.001 dB      | −31.1 dBFS        | 43.0 dB                        |
+| 8 kHz | −102.0 dBFS        | < 0.001 dB      | −46.4 dBFS        | 22.6 dB                        |
+
+Full-band RMS is −20.9 dBFS, so the whole band above 3 kHz is 52 dB down — a
+millionth of the stem's energy — while carrying ticks that peak at −28 dBFS.
+That last column is the one that identifies a band as artefact rather than
+content: 54 dB of peak-above-median means isolated spikes on near-silence.
+
+**Do not generalise it.** The piano stem, run as a control, inverts the result:
+its residue band is 1.5–3 kHz at −63.2 dBFS, only 35 dB below full-band and
+inside the register the instrument is actually playing. There is no safe cut.
+This is why the app ships **no** de-clicker — the safe band is a per-stem,
+per-track judgement, and a wrong guess removes the pick attack with the tick.
+`README.md` states the measurement and leaves the filtering to the user's DAW.
+
 **`chunkSamples % hopLength !== 0` in production and `=== 0` in the tests.**
 176400/512 = 344.5, so the last **272 samples** of every chunk sit past the
 centre of the final analysis frame — the region `torch.istft` declines to
@@ -652,8 +676,13 @@ the tail fails it with 0.59. (The tail is in fact reconstructed correctly, to
 carries a weight of at most `ramp[271]` ≈ 9.3e-5, so even a wrong tail would be
 80 dB down except on the final segment.)
 
-Analysis scripts were scratch and live in the gitignored `.test/`. Rebuild them
-rather than trusting a remembered threshold.
+The analysis scripts are scratch and live in the gitignored `.test/`, which also
+holds the stems they were run against. The two miscalibrated detectors were
+deleted; what remains (`characterise.mjs`, `meanshape.mjs`, `envshape.mjs`,
+`spectra.mjs`, `dump.mjs`) is the chain that produced the finding, and it takes
+a WAV path as `argv[2]` so a second track can be checked. Node needs
+`--max-old-space-size=4096` for a 63 MB file and each pass takes 2–5 minutes.
+None of it is a substitute for looking at raw samples first.
 
 ### `npx prettier --write` on the whole tree is not safe
 

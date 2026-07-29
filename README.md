@@ -200,6 +200,16 @@ almost silent, kept at low level, continuously.
 
 What helps:
 
+- **Filter the ticks out where the stem has nothing to lose.** In a bass stem
+  the artefact and the instrument barely overlap: everything above 3 kHz holds
+  about a millionth of the stem's energy, yet carries ticks peaking at
+  −28 dBFS and standing 54 dB above that band's own floor. Low-passing a bass
+  stem at 3–4 kHz changes its level by less than a thousandth of a decibel and
+  takes the ticks with it. **Check before you cut, though — this only works
+  when the artefact sits above the instrument's own range.** Measured on the
+  same track, the piano stem's residue is centred at 1.5–3 kHz, only 35 dB
+  down and squarely inside the register the piano is playing in; there is no
+  cut there that is not also an edit.
 - **Raise the segment overlap.** At 25 % a third of the track is separated
   twice and averaged; at 50 % all of it is. The two passes analyse the audio on
   different frame grids, so their artefacts differ and partly cancel while the
@@ -209,6 +219,11 @@ What helps:
 - **Start from the best source you have.** A low-bitrate MP3 carries its own
   pre-echo, for the same reason, and separation strips away the masking that was
   hiding it.
+
+Stemina does not apply any of this for you. Which band is safe to cut depends
+on the stem and the track, and a de-clicker that guessed wrong would quietly
+remove the pick attack along with the tick — so the export stays a faithful
+copy of what the model produced and the filtering is left to your DAW.
 
 What does not help is anything downstream. The exported file is a faithful copy
 of what the model produced: the transform chain round-trips a chunk to within
