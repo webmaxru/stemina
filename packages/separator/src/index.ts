@@ -13,6 +13,7 @@
 export {
   pipeline,
   type AudioToAudioPipeline,
+  type GraphOutput,
   type LoadProgress,
   type LoadStage,
   type PipelineOptions,
@@ -104,3 +105,15 @@ export {
 } from './encode/audioExport';
 
 export { createZip, zipFileName, type ZipEntry, type ZipOptions } from './encode/zip';
+
+export {
+  fetchReference,
+  REFERENCE_URL,
+  runParity,
+  type CheckResult,
+  type ParityProgress,
+  type ParityReport,
+  type ParityStage,
+} from './qa/parity';
+
+export { readNpy, readNpz, type NpyArray } from './qa/npz';

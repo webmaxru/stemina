@@ -292,3 +292,32 @@ describe('accessibility', () => {
     }
   });
 });
+
+describe('the verification page', () => {
+  afterEach(() => {
+    window.location.hash = '';
+  });
+
+  it('renders at #qa instead of the drop zone', async () => {
+    window.location.hash = '#qa';
+    const html = await render();
+
+    expect(html).toContain('Is this machine getting');
+    expect(html).toContain('Run comparison');
+    // The main flow must be out of the way, not merely hidden behind it.
+    expect(html).not.toContain('Drop a track');
+  });
+
+  it('says what it is going to download before it downloads it', async () => {
+    window.location.hash = '#qa';
+    const html = await render();
+
+    expect(html).toMatch(/47 MB reference/);
+    expect(html).toContain('plus the model');
+  });
+
+  it('stays out of the way of the normal flow', async () => {
+    const html = await render();
+    expect(html).not.toContain('Run comparison');
+  });
+});

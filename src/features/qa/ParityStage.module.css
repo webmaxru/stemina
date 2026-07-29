@@ -1,0 +1,220 @@
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  padding-block: var(--s6) var(--s8);
+}
+
+.head {
+  max-width: 46rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(var(--text-2xl), 6vw, var(--text-3xl));
+  font-weight: 600;
+  line-height: 0.94;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--bone);
+  margin: 0;
+}
+
+.lede {
+  font-size: var(--text-base);
+  line-height: 1.55;
+  color: var(--bone-dim);
+  margin: 0;
+  max-width: 42rem;
+}
+
+.aside {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+  letter-spacing: 0.04em;
+}
+
+.toggle {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s3);
+  align-items: start;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--bone-dim);
+  cursor: pointer;
+}
+
+.toggle input {
+  margin-block-start: 0.2em;
+  accent-color: var(--live);
+  width: 1rem;
+  height: 1rem;
+}
+
+.toggle strong {
+  color: var(--bone);
+  font-weight: 500;
+}
+
+.actions {
+  display: flex;
+  gap: var(--s3);
+  margin-block-start: var(--s4);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-block-start: var(--s4);
+}
+
+.progressLabel {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--bone-dim);
+}
+
+.track {
+  height: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--live);
+  transition: width var(--medium) var(--ease);
+}
+
+.failure {
+  margin-block-start: var(--s4);
+  padding: var(--s3);
+  border-left: 2px solid var(--live);
+  background: var(--live-sunk);
+  color: var(--bone);
+  font-size: var(--text-sm);
+}
+
+.checks {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+}
+
+/*
+ * The verdict is carried by a rule down the left edge rather than by a badge
+ * or a fill. Three of these sit side by side and the eye should be able to
+ * read the whole row at once; a coloured stripe does that without turning the
+ * page into a traffic light.
+ */
+.check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left-width: 3px;
+  border-left-color: var(--rule-bright);
+}
+
+.check[data-verdict='pass'] {
+  border-left-color: var(--stem-guitar);
+}
+
+.check[data-verdict='warn'] {
+  border-left-color: var(--stem-vocals);
+}
+
+.check[data-verdict='fail'] {
+  border-left-color: var(--live);
+  background: var(--live-sunk);
+}
+
+.checkHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.checkTitle {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--bone);
+  margin: 0;
+}
+
+.verdict {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--bone-faint);
+}
+
+.check[data-verdict='pass'] .verdict {
+  color: var(--stem-guitar);
+}
+
+.check[data-verdict='warn'] .verdict {
+  color: var(--stem-vocals);
+}
+
+.check[data-verdict='fail'] .verdict {
+  color: var(--live);
+}
+
+.checkText {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--bone-dim);
+  margin: 0;
+}
+
+.metrics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding-block-start: var(--s2);
+  border-top: 1px solid var(--rule);
+}
+
+.metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.metric dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+  letter-spacing: 0.03em;
+}
+
+.metric dd {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--bone);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkNote {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--bone-faint);
+  margin: 0;
+}

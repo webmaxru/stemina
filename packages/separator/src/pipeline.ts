@@ -1,5 +1,6 @@
 import { detectCapabilities, preferredDtype, type CapabilityReport } from './capability';
 import type { Device, ModelContract, ModelDtype, StemId } from './contract';
+import { specTensorLength } from './contract';
 import { evictAll, inspectCache, type DownloadProgress } from './cache/modelCache';
 import { DEFAULT_MODEL_ID, getModel } from './registry';
 import { runSeparation, type SeparationProgress } from './scheduler';
@@ -86,7 +87,24 @@ export interface AudioToAudioPipeline {
   readonly numThreads: number;
   readonly capabilities: CapabilityReport;
   separate(input: SeparateInput, options?: SeparateOptions): Promise<SeparationResult>;
+  /**
+   * Push one segment's spectra straight through the graph.
+   *
+   * `separate()` is the way to use this model; this is the way to check it.
+   * The published reference capture pairs input spectra with the spectra the
+   * original PyTorch run produced, and comparing the two is the only test that
+   * covers the graph itself rather than the transforms either side of it — so
+   * it is the only test that can tell you whether *this* GPU and *this* driver
+   * are computing the right answer.
+   */
+  runSpectra(real: Float32Array, imag: Float32Array): Promise<GraphOutput>;
   dispose(): Promise<void>;
+}
+
+export interface GraphOutput {
+  readonly real: Float32Array;
+  readonly imag: Float32Array;
+  readonly durationMs: number;
 }
 
 /**
@@ -263,6 +281,27 @@ export async function pipeline(
         device: ready.kind === 'init' ? ready.device : 'wasm',
         durationMs: performance.now() - startedAt,
       };
+    },
+
+    async runSpectra(real, imag) {
+      const expected = specTensorLength(contract);
+      if (real.length !== expected || imag.length !== expected) {
+        throw new Error(
+          `This model takes ${expected} coefficients per plane but received ${real.length} and ${imag.length}.`,
+        );
+      }
+
+      // Copies, because the worker takes ownership of what it is sent and a
+      // caller comparing against these arrays afterwards would find them
+      // detached.
+      const response = await engine.request(
+        { kind: 'run', real: real.slice(), imag: imag.slice() },
+        [],
+      );
+      if (response.kind !== 'run') {
+        throw new Error('The inference worker returned an unexpected reply.');
+      }
+      return { real: response.real, imag: response.imag, durationMs: response.durationMs };
     },
 
     async dispose() {

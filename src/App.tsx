@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { BS_ROFORMER_SW_6STEM } from '@stemina/separator';
 import { useSession } from './state/sessionStore';
 import { usePlayer } from './state/playerStore';
@@ -7,6 +7,7 @@ import { DropStage } from './features/ingest/DropStage';
 import { ConfigureStage } from './features/configure/ConfigureStage';
 import { RunStage } from './features/run/RunStage';
 import { Studio } from './features/studio/Studio';
+import { ParityStage } from './features/qa/ParityStage';
 import { Button } from './ui/Button';
 import styles from './App.module.css';
 
@@ -18,7 +19,28 @@ import styles from './App.module.css';
  * stems never feels like arriving at a different website.
  */
 
+/**
+ * Routing is one hash, because there is one hidden page and no server.
+ *
+ * A router would add a dependency and a build concern to express `#qa`, and
+ * SPA fallback rewriting is the kind of hosting configuration that breaks
+ * quietly. The hash never reaches the network at all.
+ */
+function subscribeToHash(onChange: () => void): () => void {
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
+}
+
+function useRoute(): string {
+  return useSyncExternalStore(
+    subscribeToHash,
+    () => window.location.hash.replace(/^#/, ''),
+    () => '',
+  );
+}
+
 export function App() {
+  const route = useRoute();
   const phase = useSession((state) => state.phase);
   const failure = useSession((state) => state.failure);
   const stems = useSession((state) => state.stems);
@@ -37,7 +59,9 @@ export function App() {
       <DeviceRail />
 
       <main className={styles.main}>
-        {phase === 'failed' && failure ? (
+        {route === 'qa' ? (
+          <ParityStage />
+        ) : phase === 'failed' && failure ? (
           <div className={styles.failure} role="alert">
             <span className="eyebrow">Stopped</span>
             <h1 className={styles.failureTitle}>{failure.message}</h1>
@@ -131,7 +155,8 @@ function About() {
       </div>
 
       <p className={styles.colophon}>
-        Stemina · separation in the browser · nothing uploaded, nothing stored anywhere but here
+        Stemina · separation in the browser · nothing uploaded, nothing stored anywhere but here ·{' '}
+        <a href="#qa">verify this machine</a>
       </p>
     </footer>
   );
