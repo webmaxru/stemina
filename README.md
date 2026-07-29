@@ -60,14 +60,32 @@ npm run dev
 Then open the URL printed in the terminal. A WebGPU-capable browser — Chrome or
 Edge 121+ — makes the difference between minutes and tens of minutes.
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Dev server, with the cross-origin isolation headers the runtime needs |
-| `npm run build` | Typecheck, then build to `dist/` |
-| `npm run typecheck` | Both TypeScript projects, no emit |
-| `npx eslint .` | Lint |
-| `npx vitest run` | DSP correctness, scheduler integration, and app render tests |
-| `npm run fixtures` | Fetch `reference.npz` (49 MB) to enable the PyTorch parity tests |
+| Command               | What it does                                                          |
+| --------------------- | --------------------------------------------------------------------- |
+| `npm run dev`         | Dev server, with the cross-origin isolation headers the runtime needs |
+| `npm run build`       | Typecheck, then build to `dist/`                                      |
+| `npm run typecheck`   | Both TypeScript projects, no emit                                     |
+| `npx eslint .`        | Lint                                                                  |
+| `npx vitest run`      | DSP correctness, scheduler integration, and app render tests          |
+| `npm run fixtures`    | Fetch `reference.npz` (49 MB) to enable the PyTorch parity tests      |
+| `npm run verify`      | Typecheck, lint, tests, build, and the build guard                    |
+| `npm run check:build` | Assert the built output is deployable and correctly packaged          |
+
+### Testing in a real browser
+
+Unit tests cannot see the GPU, the workers, or cross-origin isolation, which is
+where this app's hardest bug lived. `scripts/browser/` drives the built app
+through real Chrome over the DevTools Protocol, with no dependencies:
+
+```sh
+npm run build
+node scripts/browser/serve.mjs dist 8100
+node scripts/browser/run-app.mjs          # ORIGIN=… to test a deployed site
+```
+
+It uploads an MP3 and records console, runtime log, network per worker, GPU
+adapter details and the DOM, then reports what was in flight if anything
+stalls. See [`scripts/browser/README.md`](scripts/browser/README.md).
 
 ### Checking the maths against PyTorch
 
@@ -137,9 +155,9 @@ Contributor notes, including every gotcha that cost time, are in
 
 ## When it looks stuck
 
-The first run on a device has to build the model into shaders for your GPU.
-That step occupies the engine completely — it cannot report progress while it
-happens, and on some machines it takes several minutes.
+Starting the model takes about ten to forty seconds the first time on a device
+— the runtime reads the 336 MB graph and hands it to your GPU. It cannot report
+progress while that happens.
 
 The Preparing screen shows what it can: how long the current step has run, and
 how long since the engine last replied. Below it, **What's happening** is the
@@ -148,9 +166,10 @@ dashed rules so a long pause is visible rather than merely felt. **Copy log**
 puts the whole thing on the clipboard with your browser and device details
 attached; there is no server to send it to, so that clipboard is the report.
 
-If it is still building after 45 seconds, a **Switch to WebAssembly** button
-appears. Some drivers never finish shader compilation. WebAssembly skips it
-entirely — much slower to run, but it starts.
+After ninety seconds the app says plainly that this is longer than expected and
+offers **Switch to WebAssembly** — much slower to run, but it starts on drivers
+where WebGPU will not. At three minutes it stops waiting and switches by itself,
+because a backend that has gone quiet is not going to answer.
 
 Add `#debug` to the URL to make the runtime log everything it does. It costs
 speed and applies from the next run, and it stays on until you turn it off.
