@@ -60,6 +60,20 @@ export interface StemSink {
    */
   read(stemIndex: number, channel: 0 | 1): Promise<Float32Array>;
 
+  /**
+   * Read part of one channel.
+   *
+   * `start` is inclusive and `end` exclusive, both in samples, and both are
+   * clamped to the stem. The result is always a fresh array the caller owns
+   * outright, so slicing can taper its own edges without reaching back through
+   * the sink and damaging the stem it came from.
+   *
+   * Editing works in windows — a few seconds on screen, a few seconds cut out
+   * — so reading whole channels for it would page tens of megabytes off disk
+   * to produce a two-second sample.
+   */
+  readRange(stemIndex: number, channel: 0 | 1, start: number, end: number): Promise<Float32Array>;
+
   /** Release any storage held. Safe to call more than once. */
   dispose(): Promise<void>;
 }

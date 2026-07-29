@@ -278,3 +278,109 @@ things change:
 `skip_api_build`; passing one is silently ignored and annotates every run. The
 way to say "there is no backend" is `api_location: ''`. The action does not fail
 on unknown inputs, so a typo here is invisible unless you read the annotations.
+
+## Wave 2 — the slice bench
+
+The Slice bench lives beside the Mix bench inside `Studio.tsx`; both are the
+same screen, switched by local state. Everything below cost time at least once.
+
+### Samples are regions, never audio
+
+A cut in the bin is `{ stemIndex, region, fadeMs }` — about a hundred bytes.
+Audio is materialised on demand, in `sliceStore.materialise()`, and thrown away
+after encoding. Twenty ten-second stereo cuts held as `Float32Array` would be
+70 MB kept alive for nothing, and discarded on reload anyway.
+
+This only works because `StemSink` gained **`readRange(stemIndex, channel,
+start, end)`**. `read()` returns a whole channel — 53 MB for a five-minute stem —
+so every zoom and every cut would have paged the entire track. Both sinks must
+return a **fresh array the caller owns**: `readSlice` fades in place, so handing
+back a `subarray` view would taper the stored stem. `MemoryStemSink` uses
+`.slice()` deliberately, and a test guards it.
+
+`OpfsStemSink.readRange` must truncate `file.size` to a whole number of samples
+before slicing — `new Float32Array(buffer)` throws when `byteLength % 4 !== 0`.
+
+### Canvas backing store: never read the height back from layout
+
+`SliceLane` sizes its backing store from the `height` **prop**, not from
+`getBoundingClientRect().height`. Arming a lane changes it from 40 px to 148 px,
+and reading it back in the effect can catch the box mid-reflow: the CSS height
+updates but `canvas.height` keeps the old value, so the waveform is drawn into a
+stale buffer and squashed. Symptom is subtle — the lane looks like it belongs to
+the wrong stem. Width is still measured, because width never changes on arm.
+
+### Envelope vs raw samples
+
+Lanes draw from `stem.peaks` (min/max per `PEAK_BUCKET_SAMPLES = 512`) while
+`span / width >= 512`, and from real samples below that, or the envelope draws a
+visible staircase. Both paths take min/max **across both channels**, matching
+what the engine stored, so the shape does not change character at the crossover.
+The raw fetch is debounced 70 ms and guarded by a `cancelled` flag plus a
+view-identity check, because a read that lands after the view moved would paint
+the wrong window.
+
+### Zero-crossing snap
+
+Crossings are attributed to the **later** of the two samples, and the search
+runs outward from the target so the result is the nearest crossing rather than
+the first in some direction. Snapping happens on `pointerup` only — a boundary
+that jumps while you are dragging it is impossible to aim. Typed and nudged
+edges are never snapped; `setEdge` skips it on purpose.
+
+**Test fixture gotcha that cost a debug cycle:** `Math.sin(Math.PI)` is
+`1.2246e-16`, not zero, so a sine's "zeros" still carry a sign and the crossing
+lands one sample later than the arithmetic suggests. `edit.test.ts` uses a
+sawtooth that crosses zero exactly every 50 samples instead.
+
+### Fades
+
+Raised cosine, `0.5 − 0.5·cos(π·t)`, not linear: its slope is zero at both ends,
+so it removes the discontinuity in the derivative as well as in the signal.
+Linear is still faintly audible on bass. If `fadeIn + fadeOut > length` both are
+scaled down proportionally rather than refusing the cut.
+
+### Two global key handlers is one too many
+
+`Studio` binds Space/arrows/Home; `SliceStage` binds Space/Escape/Enter. Both
+would fire on Space. Studio's effect is gated on `view === 'mix'`, and switching
+benches pauses the mix transport so two things never play at once.
+
+`react-hooks/set-state-in-effect` (eslint 9 + `eslint-plugin-react-hooks` 7)
+rejects a synchronous `setState` in an effect body. Move it into the scheduled
+callback — `SliceStage`'s debounce does exactly that.
+
+### samples.json sits beside manifest.json
+
+Not inside it: `readManifest` rejects anything without `version === 1`, so
+adding a field would invalidate every existing session. `readSampleBin` **drops**
+samples whose range falls outside the track rather than repairing them —
+silently exporting the wrong audio is worse than losing a cut. Writes are
+debounced 400 ms so renaming does not write per keystroke.
+
+`syncTo(stems)` is called from a mount effect and `SliceStage` unmounts on every
+bench switch, so it must be idempotent. It is guarded on `attachedTo === stems`
+identity; only a genuinely different separation clears the bin.
+
+### Looking at the studio without a GPU
+
+`dev-preview.html` + `src/devPreview.tsx` seed the session store with synthetic
+stems and render the real `App`, so both benches can be inspected without the
+700 MB model or a GPU. Vite's default build input is `index.html` alone, so the
+harness is dev-only and never reaches `dist` — verified.
+
+Screenshots need no extra dependency. Playwright's browser cache usually already
+holds a Chromium:
+
+```powershell
+$chrome = "$env:LOCALAPPDATA\ms-playwright\chromium-1234\chrome-win64\chrome.exe"
+& $chrome --headless=new --disable-gpu --hide-scrollbars --window-size=1440,1320 `
+  --virtual-time-budget=12000 --screenshot=out.png `
+  "http://localhost:5199/dev-preview.html?view=slice&sel=1&cut=4"
+```
+
+`--dump-dom` on the same URL is how the stale-canvas bug above was found: the
+harness writes results into `document.title`, and the query string drives states
+a screenshot cannot otherwise reach (`drag=1` dispatches real `PointerEvent`s at
+the overlay, which is the one path jsdom cannot exercise — it has no
+`setPointerCapture`).

@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { BS_ROFORMER_SW_6STEM } from '@stemina/separator';
 import { useSession } from './state/sessionStore';
 import { usePlayer } from './state/playerStore';
+import { disposeClipPlayer } from './state/sliceStore';
 import { DeviceRail } from './features/capability/DeviceRail';
 import { DropStage } from './features/ingest/DropStage';
 import { ConfigureStage } from './features/configure/ConfigureStage';
@@ -51,7 +52,10 @@ export function App() {
 
   useEffect(() => {
     if (phase === 'complete' && sink && stems.length > 0) attach(stems, sink);
-    else if (phase !== 'complete') detach();
+    else if (phase !== 'complete') {
+      detach();
+      disposeClipPlayer();
+    }
   }, [phase, sink, stems, attach, detach]);
 
   return (
@@ -99,8 +103,8 @@ function About() {
           <p className={styles.aboutText}>
             Your track is resampled to {(sampleRate / 1000).toFixed(1)} kHz stereo and cut into{' '}
             {(chunkSamples / sampleRate).toFixed(0)}-second segments. Each segment is turned into a
-            complex spectrogram in a worker, masked by the model on your graphics card, and turned back
-            into audio. Segments are cross-faded so the joins are inaudible.
+            complex spectrogram in a worker, masked by the model on your graphics card, and turned
+            back into audio. Segments are cross-faded so the joins are inaudible.
           </p>
         </div>
 

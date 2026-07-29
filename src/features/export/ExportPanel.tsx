@@ -14,6 +14,7 @@ import {
 import { useSession } from '../../state/sessionStore';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
+import { download } from '../../ui/download';
 import { describeStem, STEM_RGB } from '../../ui/stems';
 import { formatDecibels, formatPercent } from '../../ui/format';
 import styles from './ExportPanel.module.css';
@@ -33,16 +34,6 @@ interface ExportPanelProps {
 }
 
 type Job = { readonly what: string; readonly fraction: number } | null;
-
-function download(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  // Revoked on the next turn so the navigation has taken the URL first.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function ExportPanel({ stems }: ExportPanelProps) {
   const sink = useSession((state) => state.sink);
@@ -164,7 +155,12 @@ export function ExportPanel({ stems }: ExportPanelProps) {
                   peak {formatDecibels(stem.peakAmplitude)}
                   {stem.silent ? ' · empty' : ''}
                 </span>
-                <Button size="sm" variant="quiet" disabled={busy} onClick={() => void exportOne(stem)}>
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  disabled={busy}
+                  onClick={() => void exportOne(stem)}
+                >
                   Save
                 </Button>
               </div>

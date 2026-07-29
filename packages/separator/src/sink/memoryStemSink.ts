@@ -58,6 +58,22 @@ export class MemoryStemSink implements StemSink {
     return target[channel];
   }
 
+  async readRange(
+    stemIndex: number,
+    channel: 0 | 1,
+    start: number,
+    end: number,
+  ): Promise<Float32Array> {
+    const target = this.channels[stemIndex];
+    if (!target) throw new Error(`No such stem index: ${stemIndex}.`);
+
+    const from = Math.max(0, Math.min(Math.trunc(start), this.lengthSamples));
+    const to = Math.max(from, Math.min(Math.trunc(end), this.lengthSamples));
+    // A copy, not a subarray: the caller is allowed to fade its own edges, and
+    // a view would apply that taper to the stem itself.
+    return target[channel].slice(from, to);
+  }
+
   async dispose(): Promise<void> {
     this.channels = [];
     this.stats = [];

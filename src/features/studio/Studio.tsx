@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PEAK_BUCKET_SAMPLES, type StemResult } from '@stemina/separator';
 import { useSession } from '../../state/sessionStore';
 import { usePlayer, audible } from '../../state/playerStore';
@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button';
 import { describeStem, STEM_RGB } from '../../ui/stems';
 import { formatDecibels, formatDuration, formatTimecode } from '../../ui/format';
 import { ExportPanel } from '../export/ExportPanel';
+import { SliceStage } from '../slice/SliceStage';
 import styles from './Studio.module.css';
 
 /**
@@ -18,6 +19,10 @@ import styles from './Studio.module.css';
  * alone, drop a part out, find the moment where the vocal comes in — is a
  * single click or a single key away, because that is the whole point of having
  * separated the track.
+ *
+ * It has two benches. Mix is the whole track at once; Slice is one stem up
+ * close, where pieces get cut out of it. They share the stems and the header
+ * but nothing else, and only one of them owns the keyboard at a time.
  */
 
 function toPeakData(stem: StemResult): PeakData {
@@ -45,9 +50,18 @@ export function Studio() {
   const player = usePlayer();
   const { currentTime, duration, playing, loading, soloed, muted, gains, masterGain } = player;
 
-  const peakData = useMemo(() => new Map(stems.map((stem) => [stem.id, toPeakData(stem)])), [stems]);
+  const [view, setView] = useState<'mix' | 'slice'>('mix');
+
+  const peakData = useMemo(
+    () => new Map(stems.map((stem) => [stem.id, toPeakData(stem)])),
+    [stems],
+  );
 
   useEffect(() => {
+    // The slice bench runs its own transport and binds the same keys, so the
+    // mix transport hands both back rather than fighting it.
+    if (view !== 'mix') return;
+
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement | null;
       if (target && /input|textarea|select/i.test(target.tagName)) return;
@@ -69,7 +83,13 @@ export function Studio() {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [player]);
+  }, [player, view]);
+
+  const show = (next: 'mix' | 'slice'): void => {
+    // Two transports playing at once is never what anyone means.
+    if (next !== view && playing) void player.toggle();
+    setView(next);
+  };
 
   if (stems.length === 0) return null;
 
@@ -98,117 +118,154 @@ export function Studio() {
         </Field>
       </FieldGrid>
 
-      <div className={styles.lanes}>
-        {stems.map((stem) => {
-          const meta = describeStem(stem.id);
-          const rgb = STEM_RGB[stem.id].join(',');
-          const on = audible(stem.id, soloed, muted);
-          const peaks = peakData.get(stem.id);
-          if (!peaks) return null;
-
-          return (
-            <div key={stem.id} className={styles.lane} style={{ ['--stem' as string]: `rgb(${rgb})` }}>
-              <div className={styles.laneHead}>
-                <span className={styles.laneSwatch} aria-hidden="true" />
-                <span className={styles.laneName}>
-                  {meta.label}
-                  {stem.silent && <span className={styles.laneSilent}> · empty</span>}
-                </span>
-                <button
-                  type="button"
-                  className={styles.toggle}
-                  data-on={soloed.has(stem.id)}
-                  aria-pressed={soloed.has(stem.id)}
-                  aria-label={`Solo ${meta.label}`}
-                  title={`Solo ${meta.label}`}
-                  onClick={() => player.toggleSolo(stem.id)}
-                >
-                  S
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.toggle} ${styles.toggleMute}`}
-                  data-on={muted.has(stem.id)}
-                  aria-pressed={muted.has(stem.id)}
-                  aria-label={`Mute ${meta.label}`}
-                  title={`Mute ${meta.label}`}
-                  onClick={() => player.toggleMute(stem.id)}
-                >
-                  M
-                </button>
-              </div>
-
-              <div className={styles.laneWave}>
-                <Waveform
-                  peaks={peaks}
-                  color={rgb}
-                  height={54}
-                  playhead={playhead}
-                  dimmed={!on}
-                  onScrub={(fraction) => void player.seek(fraction * duration)}
-                  label={`${meta.label} — peak ${formatDecibels(stem.peakAmplitude)}. Click to move the playhead.`}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className={styles.transport}>
+      <div className={styles.views} role="group" aria-label="Bench">
         <button
           type="button"
-          className={styles.playButton}
-          onClick={() => void player.toggle()}
-          disabled={loading}
-          aria-label={playing ? 'Pause' : 'Play'}
+          className={styles.view}
+          data-on={view === 'mix'}
+          aria-pressed={view === 'mix'}
+          onClick={() => show('mix')}
         >
-          {loading ? (
-            <span className={styles.hint}>…</span>
-          ) : playing ? (
-            <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true">
-              <rect x="0" y="0" width="5" height="16" fill="currentColor" />
-              <rect x="9" y="0" width="5" height="16" fill="currentColor" />
-            </svg>
-          ) : (
-            <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true">
-              <path d="M0 0 L14 8 L0 16 Z" fill="currentColor" />
-            </svg>
-          )}
+          Mix
         </button>
-
-        <span className={styles.timecode}>
-          {formatTimecode(currentTime)} <span className={styles.timecodeTotal}>/ {formatDuration(duration)}</span>
+        <button
+          type="button"
+          className={styles.view}
+          data-on={view === 'slice'}
+          aria-pressed={view === 'slice'}
+          onClick={() => show('slice')}
+        >
+          Slice
+        </button>
+        <span className={styles.viewNote}>
+          {view === 'mix'
+            ? 'All six stems on one clock.'
+            : 'One stem up close. Drag to select, cut to keep.'}
         </span>
-
-        <input
-          type="range"
-          className={`${styles.slider} ${styles.scrub}`}
-          min={0}
-          max={Math.max(0.01, duration)}
-          step={0.01}
-          value={currentTime}
-          aria-label="Playback position"
-          onChange={(event) => void player.seek(Number(event.target.value))}
-        />
-
-        <div className={styles.masterRow}>
-          <span className={styles.masterLabel}>Master</span>
-          <input
-            type="range"
-            className={styles.slider}
-            min={0}
-            max={1.5}
-            step={0.01}
-            value={masterGain}
-            aria-label="Master level"
-            onChange={(event) => player.setMasterGain(Number(event.target.value))}
-          />
-        </div>
-
-        <span className={styles.hint}>Space · ←→ 5s · ⇧←→ 30s</span>
       </div>
 
-      <ExportPanel stems={stems} gains={gains} />
+      {view === 'slice' ? (
+        <SliceStage />
+      ) : (
+        <>
+          <div className={styles.lanes}>
+            {stems.map((stem) => {
+              const meta = describeStem(stem.id);
+              const rgb = STEM_RGB[stem.id].join(',');
+              const on = audible(stem.id, soloed, muted);
+              const peaks = peakData.get(stem.id);
+              if (!peaks) return null;
+
+              return (
+                <div
+                  key={stem.id}
+                  className={styles.lane}
+                  style={{ ['--stem' as string]: `rgb(${rgb})` }}
+                >
+                  <div className={styles.laneHead}>
+                    <span className={styles.laneSwatch} aria-hidden="true" />
+                    <span className={styles.laneName}>
+                      {meta.label}
+                      {stem.silent && <span className={styles.laneSilent}> · empty</span>}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.toggle}
+                      data-on={soloed.has(stem.id)}
+                      aria-pressed={soloed.has(stem.id)}
+                      aria-label={`Solo ${meta.label}`}
+                      title={`Solo ${meta.label}`}
+                      onClick={() => player.toggleSolo(stem.id)}
+                    >
+                      S
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.toggle} ${styles.toggleMute}`}
+                      data-on={muted.has(stem.id)}
+                      aria-pressed={muted.has(stem.id)}
+                      aria-label={`Mute ${meta.label}`}
+                      title={`Mute ${meta.label}`}
+                      onClick={() => player.toggleMute(stem.id)}
+                    >
+                      M
+                    </button>
+                  </div>
+
+                  <div className={styles.laneWave}>
+                    <Waveform
+                      peaks={peaks}
+                      color={rgb}
+                      height={54}
+                      playhead={playhead}
+                      dimmed={!on}
+                      onScrub={(fraction) => void player.seek(fraction * duration)}
+                      label={`${meta.label} — peak ${formatDecibels(stem.peakAmplitude)}. Click to move the playhead.`}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className={styles.transport}>
+            <button
+              type="button"
+              className={styles.playButton}
+              onClick={() => void player.toggle()}
+              disabled={loading}
+              aria-label={playing ? 'Pause' : 'Play'}
+            >
+              {loading ? (
+                <span className={styles.hint}>…</span>
+              ) : playing ? (
+                <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true">
+                  <rect x="0" y="0" width="5" height="16" fill="currentColor" />
+                  <rect x="9" y="0" width="5" height="16" fill="currentColor" />
+                </svg>
+              ) : (
+                <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true">
+                  <path d="M0 0 L14 8 L0 16 Z" fill="currentColor" />
+                </svg>
+              )}
+            </button>
+
+            <span className={styles.timecode}>
+              {formatTimecode(currentTime)}{' '}
+              <span className={styles.timecodeTotal}>/ {formatDuration(duration)}</span>
+            </span>
+
+            <input
+              type="range"
+              className={`${styles.slider} ${styles.scrub}`}
+              min={0}
+              max={Math.max(0.01, duration)}
+              step={0.01}
+              value={currentTime}
+              aria-label="Playback position"
+              onChange={(event) => void player.seek(Number(event.target.value))}
+            />
+
+            <div className={styles.masterRow}>
+              <span className={styles.masterLabel}>Master</span>
+              <input
+                type="range"
+                className={styles.slider}
+                min={0}
+                max={1.5}
+                step={0.01}
+                value={masterGain}
+                aria-label="Master level"
+                onChange={(event) => player.setMasterGain(Number(event.target.value))}
+              />
+            </div>
+
+            <span className={styles.hint}>Space · ←→ 5s · ⇧←→ 30s</span>
+          </div>
+
+          <ExportPanel stems={stems} gains={gains} />
+        </>
+      )}
     </div>
   );
 }

@@ -212,3 +212,27 @@ export function safeBaseName(trackName: string): string {
 export function stemFileName(trackName: string, stemId: string, format: ExportFormat): string {
   return `${safeBaseName(trackName)} - ${stemId}.${describeFormat(format).extension}`;
 }
+
+/**
+ * Sanitise a label a person typed.
+ *
+ * Unlike `safeBaseName` this keeps everything after the last dot, because
+ * "Chorus v1.2" is a name, not a file with a `.2` extension.
+ */
+export function safeLabel(label: string, fallback: string): string {
+  const cleaned = label
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+    .trim()
+    .slice(0, 60);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+/** A filename for one cut sample. */
+export function sampleFileName(
+  trackName: string,
+  label: string,
+  format: ExportFormat,
+): string {
+  return `${safeBaseName(trackName)} - ${safeLabel(label, 'sample')}.${describeFormat(format).extension}`;
+}

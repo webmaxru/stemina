@@ -19,9 +19,36 @@ fetching the model once, which it then keeps on the device.
    are cross-faded so the joins are inaudible.
 4. You get six stems you can solo, mute, scrub and export as WAV, FLAC, MP3,
    Opus or a single ZIP.
-5. The result stays on the device. Finished separations are listed on the
+5. On the slice bench you zoom into any stem, drag out a region, and cut it into
+   its own file — with the edges tapered so it does not click, and snapped to
+   zero crossings so the taper has nothing to hide.
+6. The result stays on the device. Finished separations are listed on the
    opening screen and reopen in a second, without re-running the model. The
    three most recent are kept; older ones are deleted to protect the quota.
+
+## Cutting samples
+
+The studio has two benches. **Mix** is the whole track on one clock — six lanes,
+solo, mute, transport. **Slice** is one stem up close.
+
+Arm a stem by clicking its name; it grows and gains a level grid. Drag across it
+to select, or grab an existing boundary to move it. `⌘`/`Ctrl` + wheel zooms
+about the pointer, `Fit` frames the selection, `All` returns to the whole track.
+Space auditions the selection, `Enter` cuts it, `Escape` clears it. Boundaries
+can also be typed to the millisecond, for when a pointer is not precise enough.
+
+Two details do the real work:
+
+- **Edge fade.** Cutting mid-waveform leaves a step, and a step is a click. Both
+  ends get a raised-cosine taper — 4 ms by default — and the curve is drawn on
+  the waveform itself, so what you see is what the sample will sound like.
+- **Zero-crossing snap.** Boundaries settle on the nearest zero crossing when
+  the pointer is released, which leaves the taper almost nothing to do.
+
+Cuts land in the sample bin as regions, not audio: a cut is a stem plus two
+timestamps, so a bin full of them costs nothing and the file is built at the
+moment you save it. Rename, audition, save individually, or take the lot as a
+ZIP in any format the browser can encode.
 
 ## Running it
 
@@ -60,12 +87,13 @@ packages/separator/     the engine — no React, no DOM assumptions
   cache/                OPFS model cache with resumable ranged downloads
   workers/              engine and DSP workers, and the RPC between them
   sink/                 where finished stems accumulate — memory or OPFS
+  edit/                 regions, zero-crossing snap, tapered slice reads
   encode/               WAV, FLAC, MP3, Opus and streaming ZIP
   scheduler.ts          the three-stage pipeline and the overlap-add mixer
 src/                    the application
   ui/                   design tokens, primitives, and the band ladder
-  audio/                decode, peaks, waveform, multi-stem player
-  state/                capability, session and player stores
+  audio/                decode, peaks, waveform, multi-stem and clip players
+  state/                capability, session, player and slice stores
   features/             one directory per screen
 ```
 

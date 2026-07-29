@@ -1,0 +1,135 @@
+.grid {
+  display: grid;
+  gap: var(--s4);
+}
+
+.empty {
+  font-size: var(--text-sm);
+  color: var(--bone-faint);
+  line-height: 1.6;
+  max-width: 44ch;
+  margin: 0;
+}
+
+.rows {
+  display: grid;
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  background: var(--panel);
+}
+
+.swatch {
+  width: 3px;
+  height: 1.1rem;
+  background: var(--stem);
+  flex: none;
+}
+
+.name {
+  flex: 1;
+  min-width: 5rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 2px var(--s1);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bone);
+}
+
+.name:hover {
+  border-color: var(--rule-bright);
+}
+
+.name:focus {
+  border-color: var(--bone-faint);
+  background: var(--panel-sunk);
+}
+
+.meta {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+  white-space: nowrap;
+}
+
+.icon {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--panel-sunk);
+  color: var(--bone-dim);
+  width: 1.75rem;
+  height: 1.75rem;
+  display: grid;
+  place-items: center;
+  font-size: 0.6875rem;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+  transition:
+    color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.icon:hover {
+  color: var(--bone);
+  border-color: var(--rule-bright);
+}
+
+.icon[data-on='true'] {
+  color: var(--live);
+  border-color: var(--live-sunk);
+}
+
+.remove:hover {
+  color: var(--live);
+  border-color: var(--live-sunk);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+}
+
+.formatPick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.formatPick select {
+  background: var(--panel-sunk);
+  color: var(--bone);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  padding: var(--s1) var(--s2);
+  font-size: var(--text-sm);
+}
+
+.status {
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bone-dim);
+}
+
+.error {
+  font-size: var(--text-sm);
+  color: var(--live);
+  margin: var(--s3) 0 0;
+}

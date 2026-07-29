@@ -23,6 +23,19 @@ export function formatTimecode(seconds: number): string {
   return `${formatDuration(seconds)}.${centis.toString().padStart(2, '0')}`;
 }
 
+/**
+ * Duration to the millisecond, for edit boundaries.
+ *
+ * A cut is placed to the sample, and centiseconds would round two audibly
+ * different positions to the same reading — which makes the number look broken
+ * when nudging by a hundred samples changes nothing on screen.
+ */
+export function formatFineTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '--:--.---';
+  const millis = Math.floor((seconds % 1) * 1000);
+  return `${formatDuration(seconds)}.${millis.toString().padStart(3, '0')}`;
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
   if (bytes < 1000) return `${bytes} B`;
@@ -59,7 +72,9 @@ export function formatEta(seconds: number | null): string {
 /** How much faster than realtime the run is going. */
 export function formatRealtimeFactor(factor: number | null): string {
   if (factor === null || !Number.isFinite(factor) || factor <= 0) return '—';
-  return factor >= 1 ? `${factor.toFixed(1)}× realtime` : `${(1 / factor).toFixed(1)}× slower than realtime`;
+  return factor >= 1
+    ? `${factor.toFixed(1)}× realtime`
+    : `${(1 / factor).toFixed(1)}× slower than realtime`;
 }
 
 export function formatSampleRate(hz: number): string {

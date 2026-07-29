@@ -46,6 +46,9 @@ export const MANIFEST_NAME = 'manifest.json';
  */
 export const START_MARKER = 'started.json';
 
+/** Bytes per stored sample; the files are flat little-endian float32. */
+const BYTES_PER_SAMPLE = Float32Array.BYTES_PER_ELEMENT;
+
 /**
  * Streams stems to the origin private file system as they are produced.
  *
@@ -222,6 +225,26 @@ export class OpfsStemSink implements StemSink {
 
     const buffer = await (await handle.getFile()).arrayBuffer();
     return new Float32Array(buffer);
+  }
+
+  async readRange(
+    stemIndex: number,
+    channel: 0 | 1,
+    start: number,
+    end: number,
+  ): Promise<Float32Array> {
+    const handle = await resolveFile(this.directory, this.fileName(stemIndex, channel), false);
+    if (!handle) throw new Error(`Stem ${stemIndex} is no longer available in storage.`);
+
+    const file = await handle.getFile();
+    // Truncated to whole samples: a partially-written tail would otherwise make
+    // the Float32Array constructor throw on a byte length it cannot divide.
+    const available = file.size - (file.size % BYTES_PER_SAMPLE);
+    const from = Math.min(Math.max(0, Math.trunc(start)) * BYTES_PER_SAMPLE, available);
+    const to = Math.min(Math.max(from, Math.trunc(end) * BYTES_PER_SAMPLE), available);
+
+    if (to <= from) return new Float32Array(0);
+    return new Float32Array(await file.slice(from, to).arrayBuffer());
   }
 
   async dispose(): Promise<void> {

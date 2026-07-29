@@ -1,4 +1,5 @@
-import { listDirectories, readJson, removeDirectory, resolveFile } from '../cache/opfs';
+import { listDirectories, readJson, removeDirectory, resolveFile, writeJson } from '../cache/opfs';
+import type { StemId } from '../contract';
 import {
   MANIFEST_NAME,
   OpfsStemSink,
@@ -141,6 +142,77 @@ export async function openSavedSession(id: string): Promise<RestoredSession | nu
 
 export async function deleteSavedSession(id: string): Promise<void> {
   await removeDirectory([...SESSIONS, id]);
+}
+
+const SAMPLE_BIN_NAME = 'samples.json';
+
+/**
+ * One cut, as it survives a reload.
+ *
+ * A region and a name, never audio. The stems it points into are already on
+ * disk, so storing the samples themselves would duplicate hundreds of megabytes
+ * to record what two integers already say.
+ */
+export interface SavedSample {
+  readonly name: string;
+  readonly stemId: StemId;
+  readonly stemIndex: number;
+  readonly start: number;
+  readonly end: number;
+  readonly fadeMs: number;
+  readonly peakAmplitude: number;
+  readonly rms: number;
+}
+
+interface SampleBinFile {
+  readonly version: 1;
+  readonly samples: readonly SavedSample[];
+}
+
+function isUsableSample(value: unknown, lengthSamples: number): value is SavedSample {
+  if (typeof value !== 'object' || value === null) return false;
+  const sample = value as Partial<SavedSample>;
+  return (
+    typeof sample.name === 'string' &&
+    typeof sample.stemId === 'string' &&
+    Number.isFinite(sample.stemIndex) &&
+    Number.isFinite(sample.start) &&
+    Number.isFinite(sample.end) &&
+    (sample.start as number) >= 0 &&
+    (sample.end as number) > (sample.start as number) &&
+    (sample.end as number) <= lengthSamples
+  );
+}
+
+/**
+ * Read back the cuts made against a session.
+ *
+ * Anything that no longer describes a range inside the stems is dropped rather
+ * than repaired: a sample pointing past the end of the audio would export
+ * silence, and silently exporting the wrong thing is worse than losing a cut.
+ */
+export async function readSampleBin(id: string): Promise<SavedSample[]> {
+  const manifest = await readManifest(id);
+  if (!manifest) return [];
+
+  const file = await readJson<SampleBinFile>([...SESSIONS, id], SAMPLE_BIN_NAME);
+  if (!file || file.version !== 1 || !Array.isArray(file.samples)) return [];
+
+  return file.samples.filter((sample) => isUsableSample(sample, manifest.lengthSamples));
+}
+
+export async function writeSampleBin(
+  id: string,
+  samples: readonly SavedSample[],
+): Promise<void> {
+  try {
+    await writeJson([...SESSIONS, id], SAMPLE_BIN_NAME, {
+      version: 1,
+      samples,
+    } satisfies SampleBinFile);
+  } catch {
+    // The cuts are held in memory regardless; only the reload shortcut is lost.
+  }
 }
 
 /**

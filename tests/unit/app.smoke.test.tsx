@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryStemSink, type StemId, type StemResult } from '@stemina/separator';
 import { App } from '../../src/App';
 import { useSession } from '../../src/state/sessionStore';
+import { useSlice } from '../../src/state/sliceStore';
 import { computePeaks } from '../../src/audio/peaks';
 
 /**
@@ -91,6 +92,16 @@ afterEach(async () => {
     failure: null,
     fallbackNotice: null,
     savedSessions: [],
+  });
+  useSlice.setState({
+    attachedTo: null,
+    stemIndex: 0,
+    selection: null,
+    samples: [],
+    previewing: null,
+    busy: false,
+    error: null,
+    measured: null,
   });
 });
 
@@ -341,9 +352,102 @@ describe('accessibility', () => {
     expect(canvases.length).toBeGreaterThan(0);
     for (const canvas of canvases) {
       const named =
-        canvas.getAttribute('aria-label') ?? canvas.getAttribute('aria-hidden') ?? canvas.textContent;
+        canvas.getAttribute('aria-label') ??
+        canvas.getAttribute('aria-hidden') ??
+        canvas.textContent;
       expect(named, `canvas ${canvas.className} has no accessible name`).toBeTruthy();
     }
+  });
+});
+
+describe('the slice bench', () => {
+  async function intoSlice(): Promise<void> {
+    const { sink, stems } = await separated();
+    useSession.setState({
+      phase: 'complete',
+      ...decodedTrack(),
+      stems,
+      sink,
+      resultDevice: 'wasm',
+      elapsedMs: 12_000,
+    });
+    await render();
+    const tab = [...document.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Slice',
+    );
+    expect(tab).toBeDefined();
+    await act(async () => tab?.click());
+  }
+
+  it('is reachable from the studio without leaving it', async () => {
+    await intoSlice();
+    const html = document.body.innerHTML;
+    // The header stays; only the bench below it changes.
+    expect(html).toContain('nightshift.mp3');
+    expect(html).toContain('Cut sample');
+    expect(html).not.toContain('Master');
+  });
+
+  it('arms one stem and keeps the rest in view for context', async () => {
+    await intoSlice();
+    expect(useSlice.getState().attachedTo).not.toBeNull();
+    const html = document.body.innerHTML;
+    for (const label of ['Bass', 'Drums', 'Vocals', 'Guitar', 'Piano', 'Other']) {
+      expect(html).toContain(label);
+    }
+  });
+
+  it('refuses to cut nothing, and says so rather than doing nothing', async () => {
+    await intoSlice();
+    await act(async () => {
+      useSlice.getState().select({ start: 0, end: 8 });
+    });
+    await act(async () => useSlice.getState().cut());
+    expect(useSlice.getState().samples).toHaveLength(0);
+    expect(useSlice.getState().error).toMatch(/too short/i);
+  });
+
+  it('cuts a region into the bin and measures what it cut', async () => {
+    await intoSlice();
+    await act(async () => {
+      useSlice.getState().select({ start: SAMPLE_RATE / 2, end: SAMPLE_RATE });
+    });
+    await act(async () => useSlice.getState().cut());
+
+    const [sample] = useSlice.getState().samples;
+    expect(sample).toBeDefined();
+    expect(sample.stemId).toBe('bass');
+    expect(sample.peakAmplitude).toBeGreaterThan(0);
+    // The selection survives the cut: the same bar is usually wanted from a
+    // second stem, or one nudge away from the next sample.
+    expect(useSlice.getState().selection).toEqual({ start: SAMPLE_RATE / 2, end: SAMPLE_RATE });
+    expect(document.body.innerHTML).toContain(sample.name);
+  });
+
+  it('materialises a cut as tapered audio only when asked', async () => {
+    await intoSlice();
+    await act(async () => {
+      useSlice.getState().select({ start: 1000, end: 5000 });
+    });
+    await act(async () => useSlice.getState().cut());
+
+    const [sample] = useSlice.getState().samples;
+    const slice = await useSlice.getState().materialise(sample);
+    expect(slice.left).toHaveLength(4000);
+    expect(slice.right).toHaveLength(4000);
+    // The taper is the whole point of cutting rather than slicing.
+    expect(Math.abs(slice.left[0])).toBeLessThan(1e-6);
+    expect(Math.abs(slice.left[slice.left.length - 1])).toBeLessThan(1e-6);
+  });
+
+  it('hands the keyboard back to the mix bench when it is put away', async () => {
+    await intoSlice();
+    const mix = [...document.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Mix',
+    );
+    await act(async () => mix?.click());
+    expect(document.body.innerHTML).toContain('Master');
+    expect(document.body.innerHTML).not.toContain('Cut sample');
   });
 });
 

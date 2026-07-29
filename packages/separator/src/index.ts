@@ -87,7 +87,10 @@ export {
   listSavedSessions,
   openSavedSession,
   pruneSavedSessions,
+  readSampleBin,
+  writeSampleBin,
   type RestoredSession,
+  type SavedSample,
   type SavedSession,
 } from './sink/archive';
 
@@ -106,6 +109,8 @@ export {
   encodeStem,
   EXPORT_FORMATS,
   safeBaseName,
+  safeLabel,
+  sampleFileName,
   stemFileName,
   type EncodeOptions,
   type ExportFormat,
@@ -113,6 +118,28 @@ export {
 } from './encode/audioExport';
 
 export { createZip, zipFileName, type ZipEntry, type ZipOptions } from './encode/zip';
+
+export {
+  clampRegion,
+  findZeroCrossing,
+  regionLength,
+  regionSeconds,
+  snapRegion,
+  SNAP_RADIUS,
+  toMono,
+  type Region,
+} from './edit/region';
+
+export {
+  applyFadeIn,
+  applyFadeOut,
+  DEFAULT_FADE_MS,
+  fadeSamples,
+  measureSlice,
+  readSlice,
+  type Slice,
+  type SliceOptions,
+} from './edit/slice';
 
 export {
   fetchReference,

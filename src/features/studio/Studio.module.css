@@ -216,3 +216,52 @@
     padding: var(--s2);
   }
 }
+
+/* Bench switch. Two benches, one clock — the note says which is which so the
+   labels can stay one word each. */
+.views {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+}
+
+.view {
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  color: var(--bone-faint);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: var(--s2) var(--s4);
+  cursor: pointer;
+  transition:
+    color var(--fast) var(--ease),
+    background var(--fast) var(--ease);
+}
+
+.view:first-of-type {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.view:nth-of-type(2) {
+  border-radius: 0 var(--radius) var(--radius) 0;
+  border-left: 0;
+}
+
+.view:hover {
+  color: var(--bone-dim);
+}
+
+.view[data-on='true'] {
+  background: var(--panel-raised);
+  color: var(--bone);
+  border-color: var(--rule-bright);
+}
+
+.viewNote {
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+}
