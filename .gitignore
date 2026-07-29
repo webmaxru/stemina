@@ -37,3 +37,9 @@ npm-debug.log*
 
 # Azure Static Web Apps CLI
 .swa/
+
+# Real-browser harness: persistent Chrome profile (holds the cached 336 MB
+# model) and whatever audio is being pushed through it
+.browser-profile/
+scripts/browser/*.mp3
+scripts/browser/*.txt

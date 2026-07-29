@@ -31,10 +31,10 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   embeddings by sequence length. Feeding a different `T` does not error — it
   silently produces wrong audio. Chunk size is not a tunable.
 - **The graph always emits all six stems.** Letting someone deselect stems
-  saves iSTFT, memory and encode time; it saves *no* GPU time. The UI says so
+  saves iSTFT, memory and encode time; it saves _no_ GPU time. The UI says so
   rather than implying a speed-up that will not happen.
 - Stem order is fixed by the export: `bass, drums, other, vocals, guitar,
-  piano`. Display order is a separate concern.
+piano`. Display order is a separate concern.
 - Inputs are `spec_real`/`spec_imag` `[1, 2, 1025, 345]` float32; outputs are
   `[1, 6, 2, 1025, 345]`. 44.1 kHz stereo, nFft 2048, hop 512, hann,
   `center=true`, `normalized=false`.
@@ -63,7 +63,7 @@ survive even though the library does not.
 - `require-corp` does **not** block the Hugging Face weight download. The CORP
   check applies only to `no-cors` requests; the HF CDN sends
   `Access-Control-Allow-Origin: *` and supports range requests.
-- **`require-corp` *does* block Google Fonts.** Stylesheet and font requests
+- **`require-corp` _does_ block Google Fonts.** Stylesheet and font requests
   from the CDN are `no-cors` and fail. Fonts are self-hosted through
   `@fontsource/*` npm packages, imported in `main.tsx`. Do not "simplify" this
   back to a `<link>` tag.
@@ -73,12 +73,18 @@ survive even though the library does not.
   asserts the third one after every build.
 - This is why the app is on Azure Static Web Apps and not GitHub Pages: Pages
   cannot set response headers.
+- **A 200 from Static Web Apps proves nothing on its own.** Any path not in
+  `navigationFallback.exclude` is answered with `index.html` — status 200,
+  `Content-Type: text/html`. Before the `/ort/*` exclusion was added, a HEAD of
+  `/ort/1.27.0/…jsep.mjs` returned 200 while serving an 817-byte HTML document,
+  which the runtime would then try to execute. Check the **content type or
+  length**, never the status alone.
 
 ### ONNX Runtime Web packaging
 
 - The bare `onnxruntime-web` import resolves to `dist/ort.bundle.min.mjs`, the
-  *bundler* build, which inlines its own Emscripten glue. **Never use it here.**
-  Inlining that glue into a worker makes Emscripten spawn pthreads from *our*
+  _bundler_ build, which inlines its own Emscripten glue. **Never use it here.**
+  Inlining that glue into a worker makes Emscripten spawn pthreads from _our_
   worker and deadlocks session creation — see "The real cause" below for the
   full account. `vite.config.ts` sets
   `resolve.conditions: ['onnxruntime-web-use-extern-wasm', …]` to get
@@ -136,11 +142,19 @@ survive even though the library does not.
 
 ### Driving real Chrome, with no dependencies
 
-Node 22 has a global `WebSocket`, so the Chrome DevTools Protocol needs nothing
-installed. Launch Chrome with `--remote-debugging-port` and a **persistent**
-`--user-data-dir` (the 336 MB model is then downloaded once and cached in OPFS
-between runs), read the `webSocketDebuggerUrl` from `/json/version`, and drive
-it with `Runtime.evaluate` / `DOM.*` / `Network.*`. That is the whole harness.
+**The harness lives in `scripts/browser/`** — `cdp.mjs`, `serve.mjs`,
+`run-app.mjs`, and a README covering the traps. Node 22 has a global
+`WebSocket`, so the Chrome DevTools Protocol needs nothing installed. Launch
+Chrome with `--remote-debugging-port` and a **persistent** `--user-data-dir`
+(the 336 MB model is then downloaded once and cached in OPFS between runs),
+read the `webSocketDebuggerUrl` from `/json/version`, and drive it with
+`Runtime.evaluate` / `DOM.*` / `Network.*`. That is the whole thing.
+
+```sh
+npm run build
+node scripts/browser/serve.mjs dist 8100
+node scripts/browser/run-app.mjs            # ORIGIN=… to test the live site
+```
 
 Things that cost time to discover:
 
@@ -158,6 +172,8 @@ Things that cost time to discover:
   turn it off.
 - Compare UI text with digits replaced by `#` when detecting a stall — the
   elapsed clock ticks every second, so raw text always differs.
+- `innerText` reflects CSS `text-transform`, so the studio's uppercase styling
+  changes the text a matcher sees. Match case-insensitively.
 - Serve the built app with COOP/COEP + `Range` + SPA fallback from a small
   local server. A `NO_COI=1` switch that drops the isolation headers is the
   cheapest way to force single-threaded ORT and test thread-related theories
@@ -194,7 +210,7 @@ single-buffer test:
   length each time. `src/audio/resample.ts` now carries the global position and
   the previous buffer's last sample. `tests/unit/resample.test.ts` asserts the
   property that matters: the output must not depend on how the input was
-  divided up. Note that a ramp test needs a *relative* tolerance — float32
+  divided up. Note that a ramp test needs a _relative_ tolerance — float32
   carries ~7 digits, and differencing neighbouring values of a large ramp
   measures quantisation rather than the resampler.
 - **ZIP export** buffered every entry in memory: ~7.6 GB for 30 minutes of six
@@ -321,8 +337,7 @@ things change:
   a half minutes across `Verify` and `Deploy`, so the free allowance is a few
   hundred pushes. Worth knowing before adding a matrix build.
 - **Don't add links to the repo from the app.** Nothing in `src/` or the docs
-  references the repo URL today, and it should stay that way, or visitors get a
-  404. Attribution in `NOTICE.md` points at the model and the papers, not here.
+  references the repo URL today, and it should stay that way, or visitors get a 404. Attribution in `NOTICE.md` points at the model and the papers, not here.
 
 `Azure/static-web-apps-deploy@v1` accepts **`skip_app_build`** but there is no
 `skip_api_build`; passing one is silently ignored and annotates every run. The
@@ -453,12 +468,12 @@ slowly — never. Idle worker, healthy GPU, no CPU, no error, no timeout.
 ORT's Emscripten build starts its WebAssembly thread pool with:
 
 ```js
-new Worker(new URL(import.meta.url), { type: 'module' })
+new Worker(new URL(import.meta.url), { type: 'module' });
 ```
 
 `import.meta.url` is meant to be ORT's own glue module. But the default import
 condition of `onnxruntime-web` resolves to **`ort.bundle.min.mjs`**, which has
-the glue *embedded*, and Rollup then inlined that into
+the glue _embedded_, and Rollup then inlined that into
 `dist/assets/engine.worker-*.js`. So `import.meta.url` became **our worker**.
 Every pthread re-executed the application worker instead of the runtime, none
 ever reported ready, and creation waited on all of them for ever.
@@ -487,7 +502,7 @@ creates in ~12 s, which is how causation was finally established.
 `npm run verify`, not just CI. It fails the build if a `.wasm` lands in
 `dist/assets` or if `new URL(import.meta.url)` appears in any
 `dist/assets/*worker*.js`. It has been negative-tested — plant that string in a
-worker file and it exits 1. Every *source* file still reads correctly when this
+worker file and it exits 1. Every _source_ file still reads correctly when this
 bug is present, so only a check on built output can catch it.
 
 Do not "simplify" the ORT asset copying away. A previous session removed
@@ -501,12 +516,12 @@ The earlier note here claimed `'disabled'` caused the hang and that ORT's
 default `'all'` was the fix. **That was wrong**, and benchmarking on the real
 device reversed it:
 
-| level | `create()` | one 4 s segment |
-|---|---|---|
-| `all` | 8109–8560 ms | ~20000 ms |
-| `extended` | 4561 ms | — |
-| `basic` | 5510 ms | — |
-| **`disabled`** | **2628–3031 ms** | **~17600 ms** |
+| level          | `create()`       | one 4 s segment |
+| -------------- | ---------------- | --------------- |
+| `all`          | 8109–8560 ms     | ~20000 ms       |
+| `extended`     | 4561 ms          | —               |
+| `basic`        | 5510 ms          | —               |
+| **`disabled`** | **2628–3031 ms** | **~17600 ms**   |
 
 The graph was exported for this provider, so ORT's optimiser has nothing left
 to fuse and its rewrites cost time both up front and per run. Threads help
@@ -519,7 +534,7 @@ The worker emits a 1 s heartbeat. What it means depends on which failure you
 have, and this is the fastest triage available:
 
 - **Heartbeat stops** → the worker's event loop is blocked inside a synchronous
-  call. A `setInterval` *inside* the worker cannot fire, so elapsed time must be
+  call. A `setInterval` _inside_ the worker cannot fire, so elapsed time must be
   measured on the main thread; `pipeline.ts` runs `setInterval(publish, 500)`
   around the init request and recomputes `elapsedMs` / `stageElapsedMs` /
   `sinceUpdateMs` from `performance.now()`. `lastWorkerSignalAt` moves only when
