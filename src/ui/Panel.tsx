@@ -18,7 +18,9 @@ export function Panel({ title, aside, flush = false, className, children }: Pane
           {aside}
         </header>
       )}
-      <div className={[styles.body, flush ? styles.flush : undefined].filter(Boolean).join(' ')}>{children}</div>
+      <div className={[styles.body, flush ? styles.flush : undefined].filter(Boolean).join(' ')}>
+        {children}
+      </div>
     </section>
   );
 }

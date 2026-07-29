@@ -1,16 +1,5 @@
-import {
-  ALL_FORMATS,
-  AudioBufferSink,
-  BlobSource,
-  Input,
-  type InputAudioTrack,
-} from 'mediabunny';
-import {
-  createResampleState,
-  flushResample,
-  resampleInto,
-  type ResampleState,
-} from './resample';
+import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, type InputAudioTrack } from 'mediabunny';
+import { createResampleState, flushResample, resampleInto, type ResampleState } from './resample';
 
 /**
  * Getting a file ready for the model.
@@ -70,7 +59,10 @@ function formatDuration(seconds: number): string {
 }
 
 /** Decode any supported container into 44.1 kHz stereo float. */
-export async function decodeAudioFile(file: File, options: DecodeOptions = {}): Promise<DecodedAudio> {
+export async function decodeAudioFile(
+  file: File,
+  options: DecodeOptions = {},
+): Promise<DecodedAudio> {
   const { signal, onProgress } = options;
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
 
@@ -151,7 +143,16 @@ async function collect(
       right.set(srcRight.subarray(0, room), written);
       written += room;
     } else {
-      written = resampleInto(srcLeft, srcRight, left, right, written, ratio, capacity, resampleState);
+      written = resampleInto(
+        srcLeft,
+        srcRight,
+        left,
+        right,
+        written,
+        ratio,
+        capacity,
+        resampleState,
+      );
     }
 
     if (onProgress) {

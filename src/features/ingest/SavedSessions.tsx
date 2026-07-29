@@ -32,11 +32,7 @@ function Row({ session }: { session: SavedSession }) {
 
   return (
     <li className={styles.row}>
-      <button
-        type="button"
-        className={styles.open}
-        onClick={() => void restoreSession(session.id)}
-      >
+      <button type="button" className={styles.open} onClick={() => void restoreSession(session.id)}>
         <span className={styles.name}>{session.sourceName || 'Untitled track'}</span>
         <span className={styles.meta}>
           {formatDuration(session.durationSeconds)} · {session.stemCount} stems ·{' '}

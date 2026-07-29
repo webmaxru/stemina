@@ -18,11 +18,31 @@ export interface StemDescriptor {
 
 export const STEMS: readonly StemDescriptor[] = [
   { id: 'bass', label: 'Bass', hint: 'Bass guitar and synth bass', colorVar: 'var(--stem-bass)' },
-  { id: 'drums', label: 'Drums', hint: 'Kit, percussion and programmed drums', colorVar: 'var(--stem-drums)' },
-  { id: 'vocals', label: 'Vocals', hint: 'Lead and backing voices', colorVar: 'var(--stem-vocals)' },
-  { id: 'guitar', label: 'Guitar', hint: 'Electric and acoustic guitar', colorVar: 'var(--stem-guitar)' },
+  {
+    id: 'drums',
+    label: 'Drums',
+    hint: 'Kit, percussion and programmed drums',
+    colorVar: 'var(--stem-drums)',
+  },
+  {
+    id: 'vocals',
+    label: 'Vocals',
+    hint: 'Lead and backing voices',
+    colorVar: 'var(--stem-vocals)',
+  },
+  {
+    id: 'guitar',
+    label: 'Guitar',
+    hint: 'Electric and acoustic guitar',
+    colorVar: 'var(--stem-guitar)',
+  },
   { id: 'piano', label: 'Piano', hint: 'Piano and keys', colorVar: 'var(--stem-piano)' },
-  { id: 'other', label: 'Other', hint: 'Everything the model could not place', colorVar: 'var(--stem-other)' },
+  {
+    id: 'other',
+    label: 'Other',
+    hint: 'Everything the model could not place',
+    colorVar: 'var(--stem-other)',
+  },
 ];
 
 const BY_ID = new Map(STEMS.map((stem) => [stem.id, stem]));

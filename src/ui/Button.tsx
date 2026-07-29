@@ -33,7 +33,13 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
-  const classes = [styles.button, VARIANT_CLASS[variant], SIZE_CLASS[size], block ? styles.block : undefined, className]
+  const classes = [
+    styles.button,
+    VARIANT_CLASS[variant],
+    SIZE_CLASS[size],
+    block ? styles.block : undefined,
+    className,
+  ]
     .filter(Boolean)
     .join(' ');
 

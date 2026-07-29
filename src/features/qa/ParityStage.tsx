@@ -180,9 +180,9 @@ export function ParityStage() {
           </div>
 
           <Note>
-            A correlation of 1 means the two runs agree exactly. Differences are measured against one
-            16-bit quantisation step, {(1 / 32768).toExponential(2)}, because that is the point below
-            which nothing could be heard.
+            A correlation of 1 means the two runs agree exactly. Differences are measured against
+            one 16-bit quantisation step, {(1 / 32768).toExponential(2)}, because that is the point
+            below which nothing could be heard.
           </Note>
         </>
       )}

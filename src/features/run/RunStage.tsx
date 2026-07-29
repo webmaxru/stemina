@@ -52,7 +52,9 @@ export function RunStage() {
         <span className="eyebrow">{downloading ? 'Preparing' : 'Separating'}</span>
 
         <h1 className={styles.stage}>
-          {downloading ? (load?.message ?? 'Loading the model') : `Pulling ${track?.name ?? 'the track'} apart`}
+          {downloading
+            ? (load?.message ?? 'Loading the model')
+            : `Pulling ${track?.name ?? 'the track'} apart`}
         </h1>
 
         {!downloading && progress && (
@@ -62,7 +64,13 @@ export function RunStage() {
           </div>
         )}
 
-        <div className={styles.bar} role="progressbar" aria-valuenow={Math.round(fraction * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <div
+          className={styles.bar}
+          role="progressbar"
+          aria-valuenow={Math.round(fraction * 100)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <div
             className={indeterminate ? `${styles.fill} ${styles.fillIndeterminate}` : styles.fill}
             style={indeterminate ? undefined : { width: `${fraction * 100}%` }}
@@ -72,8 +80,8 @@ export function RunStage() {
         {downloading ? (
           <>
             <p className={styles.detail}>
-              The model is fetched once and kept on this device. If the connection drops, the download
-              picks up where it stopped rather than starting over.
+              The model is fetched once and kept on this device. If the connection drops, the
+              download picks up where it stopped rather than starting over.
             </p>
             {load?.download && (
               <div className={styles.readouts}>
@@ -88,8 +96,8 @@ export function RunStage() {
         ) : (
           <>
             <p className={styles.detail} aria-live="polite">
-              Each rung is a frequency band, lit by what the model is looking at right now. Nothing is
-              being uploaded — this is your own hardware doing the work.
+              Each rung is a frequency band, lit by what the model is looking at right now. Nothing
+              is being uploaded — this is your own hardware doing the work.
             </p>
             {progress && (
               <div className={styles.readouts}>

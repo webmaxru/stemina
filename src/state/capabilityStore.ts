@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { detectCapabilities, preferredDtype, type CapabilityReport, type ModelDtype } from '@stemina/separator';
+import {
+  detectCapabilities,
+  preferredDtype,
+  type CapabilityReport,
+  type ModelDtype,
+} from '@stemina/separator';
 
 /**
  * What this machine can do, probed once.

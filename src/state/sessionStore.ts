@@ -31,7 +31,8 @@ import { computePeaks, type PeakData } from '../audio/peaks';
  * does not.
  */
 
-export type Phase = 'idle' | 'decoding' | 'configuring' | 'loading' | 'running' | 'complete' | 'failed';
+export type Phase =
+  'idle' | 'decoding' | 'configuring' | 'loading' | 'running' | 'complete' | 'failed';
 
 export interface TrackInfo {
   readonly name: string;

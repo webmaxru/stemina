@@ -64,7 +64,9 @@ function buildChips(report: CapabilityReport): Chip[] {
   if (report.storage.opfs) {
     chips.push({
       key: 'storage',
-      text: report.storage.quotaBytes ? `${formatBytes(report.storage.quotaBytes)} free` : 'storage ok',
+      text: report.storage.quotaBytes
+        ? `${formatBytes(report.storage.quotaBytes)} free`
+        : 'storage ok',
       tone: 'good',
       title: 'The model and separated stems are cached on this device.',
     });
@@ -73,7 +75,9 @@ function buildChips(report: CapabilityReport): Chip[] {
       key: 'storage',
       text: 'no cache',
       tone: 'warn',
-      title: report.storage.reason ?? 'Private browsing usually blocks local storage; the model is re-downloaded each visit.',
+      title:
+        report.storage.reason ??
+        'Private browsing usually blocks local storage; the model is re-downloaded each visit.',
     });
   }
 

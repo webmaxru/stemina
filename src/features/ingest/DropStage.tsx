@@ -36,7 +36,9 @@ export function DropStage() {
   return (
     <div className={styles.stage}>
       <div className={styles.copy}>
-        <span className={`eyebrow ${styles.kicker}`}>Six stems · in your browser · nothing uploaded</span>
+        <span className={`eyebrow ${styles.kicker}`}>
+          Six stems · in your browser · nothing uploaded
+        </span>
 
         <h1 className={styles.headline}>
           Take the record
@@ -74,7 +76,9 @@ export function DropStage() {
               }}
             >
               <span className={styles.dropTitle}>Drop a track here</span>
-              <span className={styles.dropHint}>MP3 · WAV · FLAC · M4A · OGG — or click to browse</span>
+              <span className={styles.dropHint}>
+                MP3 · WAV · FLAC · M4A · OGG — or click to browse
+              </span>
             </button>
 
             <input
@@ -94,8 +98,8 @@ export function DropStage() {
             />
 
             <p className={styles.privacy}>
-              Separation runs entirely on this device. The model is fetched once from Hugging Face and
-              cached; your music is only ever read by code running in this tab.
+              Separation runs entirely on this device. The model is fetched once from Hugging Face
+              and cached; your music is only ever read by code running in this tab.
             </p>
 
             <SavedSessions />

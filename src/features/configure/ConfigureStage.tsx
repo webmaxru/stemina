@@ -83,7 +83,12 @@ export function ConfigureStage() {
       </div>
 
       <div className={styles.waveShell}>
-        <Waveform peaks={peaks} color="237, 230, 218" height={92} label={`Waveform of ${track.name}`} />
+        <Waveform
+          peaks={peaks}
+          color="237, 230, 218"
+          height={92}
+          label={`Waveform of ${track.name}`}
+        />
       </div>
 
       <FieldGrid>
@@ -91,9 +96,7 @@ export function ConfigureStage() {
         <Field label="Source">
           {formatSampleRate(track.sourceSampleRate)} · {formatChannels(track.sourceChannels)}
         </Field>
-        <Field label="Analysed at">
-          44.1 kHz stereo{track.resampled ? ' · resampled' : ''}
-        </Field>
+        <Field label="Analysed at">44.1 kHz stereo{track.resampled ? ' · resampled' : ''}</Field>
         <Field label="File size">{formatBytes(track.sizeBytes)}</Field>
         <Field label="Estimated run">{estimateSeconds}</Field>
       </FieldGrid>
@@ -125,9 +128,9 @@ export function ConfigureStage() {
             </div>
 
             <p className={styles.truth}>
-              The model produces all six stems in one pass whatever you pick here, so leaving some out
-              does not make the graphics card finish sooner. It does cut the reconstruction, the memory
-              and the export time — which on a long track is most of the wait after the run.
+              The model produces all six stems in one pass whatever you pick here, so leaving some
+              out does not make the graphics card finish sooner. It does cut the reconstruction, the
+              memory and the export time — which on a long track is most of the wait after the run.
             </p>
           </div>
         </Panel>
@@ -178,11 +181,13 @@ export function ConfigureStage() {
                   aria-label="Segment overlap"
                   onChange={(event) => updateSettings({ overlap: Number(event.target.value) })}
                 />
-                <span className={styles.sliderValue}>{Math.round(settings.overlap * 100)}% overlap</span>
+                <span className={styles.sliderValue}>
+                  {Math.round(settings.overlap * 100)}% overlap
+                </span>
               </div>
               <p className={styles.variantNote}>
-                Audio is separated in four-second segments and cross-faded back together. More overlap
-                means more segments, so a longer run — and smoother joins.
+                Audio is separated in four-second segments and cross-faded back together. More
+                overlap means more segments, so a longer run — and smoother joins.
               </p>
               <p className={styles.truth}>{overlapNote(settings.overlap)}</p>
             </div>
