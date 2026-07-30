@@ -96,6 +96,29 @@ the spectra `torch.stft` produced from the same audio, and that our inverse
 reproduces the reference reconstruction. Without the fixture those tests skip,
 so a fresh clone still passes.
 
+### Hosting it
+
+The site is a folder of static files, but not any host will do: it has to be
+able to set `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` on
+every response, because those are what allow the runtime to use more than one
+thread. GitHub Pages cannot set response headers, which is why this is on Azure
+Static Web Apps, configured in [`public/staticwebapp.config.json`](public/staticwebapp.config.json).
+
+To put it on a domain of your own, create a `CNAME` from your subdomain to the
+app's generated hostname, then:
+
+```sh
+node scripts/add-domain.mjs sub.example.com
+```
+
+That waits for the record, registers it with Azure, waits for the certificate,
+and then checks the live origin really does serve the isolation headers.
+
+If your DNS is on Cloudflare, set the record to **DNS only** — the grey cloud,
+not the orange one — and leave it that way. A proxied record hides the CNAME, so
+Azure cannot validate the domain; and because the certificate re-validates every
+time it renews, turning the proxy on later breaks the site months afterwards.
+
 ## How it is put together
 
 ```

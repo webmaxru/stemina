@@ -358,6 +358,44 @@ things change:
 way to say "there is no backend" is `api_location: ''`. The action does not fail
 on unknown inputs, so a typo here is invisible unless you read the annotations.
 
+### The custom domain, and why Cloudflare must stay grey
+
+The site answers on **`stemina.bpmtech.no`** as well as the generated
+`yellow-bush-0458c3e03.7.azurestaticapps.net`. The app is `stemina` in
+`rg-stemina` (West Europe, Free). `bpmtech.no` is on Cloudflare DNS
+(`gina`/`stan.ns.cloudflare.com`), and there are no Cloudflare credentials in
+this environment — the DNS half is the owner's to do by hand.
+
+`node scripts/add-domain.mjs [hostname]` does the Azure half: it waits for the
+CNAME, registers, waits for the certificate, then checks the live origin. Run
+it after the record exists.
+
+- **The CNAME must exist before the domain is registered.** `az staticwebapp
+hostname set` with `cname-delegation` validates immediately and fails with
+  `(BadRequest) CNAME Record is invalid` if it cannot resolve the name. There is
+  no "pending" state to park in, so the ordering is DNS first, always.
+- **Cloudflare's proxy must be off — DNS only, grey cloud.** A proxied record
+  answers with Cloudflare's own A records and hides the CNAME, so Azure has
+  nothing to validate against. Leave it grey **permanently**, not just during
+  setup: the managed certificate renews on its own and re-validates the domain
+  each time, so turning the proxy on later breaks the site months afterwards,
+  which is a miserable thing to debug.
+- **`dns-txt-token` is not the way round this for a subdomain.** It registers
+  without DNS and hands back a token, which looks like the fix — but the TXT
+  record it wants sits at the same name as the CNAME, and a name with a CNAME
+  cannot carry other records. Cloudflare refuses the second one. TXT validation
+  exists for apex domains, where traffic uses A/ALIAS and there is no conflict.
+- `az staticwebapp hostname delete` warns of a **15-minute propagation delay**;
+  re-registering the same name sooner can fail.
+- The app hardcodes no origin — nothing in `src/`, `packages/` or `public/`
+  mentions `azurestaticapps.net` — so a new hostname needs no code change.
+  Keep it that way.
+- After it goes live, check **COOP/COEP on the new origin**. They come from
+  `staticwebapp.config.json` so they should follow automatically, but losing
+  them costs every visitor several times the run time with no error anywhere.
+  Check the ORT binary by **content type and length**, never status: the SPA
+  fallback answers unknown paths with `index.html` and a 200.
+
 ## Wave 2 — the slice bench
 
 The Slice bench lives beside the Mix bench inside `Studio.tsx`; both are the
