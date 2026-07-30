@@ -3,6 +3,8 @@
 Split a track into six stems — bass, drums, vocals, guitar, piano and
 everything else — without uploading it anywhere.
 
+**[stemina.bpmtech.no](https://stemina.bpmtech.no)**
+
 Stemina runs a 700 MB source-separation transformer inside the browser tab, on
 the graphics card when there is one and on WebAssembly when there is not. There
 is no backend, no account, and no upload. The only network request it makes is
@@ -118,6 +120,11 @@ If your DNS is on Cloudflare, set the record to **DNS only** — the grey cloud,
 not the orange one — and leave it that way. A proxied record hides the CNAME, so
 Azure cannot validate the domain; and because the certificate re-validates every
 time it renews, turning the proxy on later breaks the site months afterwards.
+
+One warning if you debug DNS by hand: **Cloudflare's own `1.1.1.1` reports no
+CNAME** for names in a Cloudflare-hosted zone when asked for that record type
+specifically, even though the record is there and every other resolver returns
+it. Ask `8.8.8.8` before concluding anything.
 
 ## How it is put together
 

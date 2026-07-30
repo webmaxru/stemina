@@ -368,7 +368,9 @@ this environment — the DNS half is the owner's to do by hand.
 
 `node scripts/add-domain.mjs [hostname]` does the Azure half: it waits for the
 CNAME, registers, waits for the certificate, then checks the live origin. Run
-it after the record exists.
+it after the record exists. The certificate is a DigiCert/GeoTrust one issued
+and **renewed automatically** by Azure, which is what makes the proxy note
+below permanent rather than a setup step.
 
 - **The CNAME must exist before the domain is registered.** `az staticwebapp
 hostname set` with `cname-delegation` validates immediately and fails with
@@ -385,6 +387,18 @@ hostname set` with `cname-delegation` validates immediately and fails with
   record it wants sits at the same name as the CNAME, and a name with a CNAME
   cannot carry other records. Cloudflare refuses the second one. TXT validation
   exists for apex domains, where traffic uses A/ALIAS and there is no conflict.
+- **Do not ask `1.1.1.1` whether a Cloudflare-hosted name has a CNAME.**
+  Cloudflare's own resolver answers `ENOTFOUND` to a CNAME-type query for a name
+  in a Cloudflare-hosted zone, while 8.8.8.8, 9.9.9.9 and the system resolver
+  all return the record. Node does not fail over on NXDOMAIN either — it is a
+  valid answer, not an error — so a second entry in `setServers` does not rescue
+  it. The first version of `add-domain.mjs` asked 1.1.1.1, saw nothing, fell
+  through to the address lookup, found the A record at the end of the CNAME
+  chain and told the operator to **delete a record that was already correct**.
+  It now asks three resolvers separately and believes any CNAME any of them
+  returns. `Resolve-DnsName <name> -Type CNAME -Server 1.1.1.1` reproduces it,
+  and a plain `Resolve-DnsName <name>` against the same server shows the whole
+  chain — the quirk is specific to the CNAME-typed query.
 - `az staticwebapp hostname delete` warns of a **15-minute propagation delay**;
   re-registering the same name sooner can fail.
 - The app hardcodes no origin — nothing in `src/`, `packages/` or `public/`

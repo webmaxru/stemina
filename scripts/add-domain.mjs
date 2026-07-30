@@ -32,9 +32,27 @@ const hostname = process.argv[2] ?? 'stemina.bpmtech.no';
 const app = process.env.SWA_NAME ?? 'stemina';
 const group = process.env.SWA_GROUP ?? 'rg-stemina';
 
-/** Public resolver, so a stale entry in the local cache cannot mislead us. */
-const resolver = new Resolver();
-resolver.setServers(['1.1.1.1', '8.8.8.8']);
+/**
+ * Several independent resolvers, asked separately and believed if *any* of
+ * them returns a CNAME.
+ *
+ * This is not belt and braces. Cloudflare's own 1.1.1.1 answers `ENOTFOUND` to
+ * a CNAME-type query for a name in a Cloudflare-hosted zone, even when the
+ * record plainly exists and every other resolver returns it. Node does not fail
+ * over on NXDOMAIN either — it is a valid answer, not an error — so listing a
+ * second server in `setServers` does not help. An earlier version of this
+ * script asked 1.1.1.1, got nothing, fell through to the address lookup, saw
+ * the A record at the end of the CNAME chain, and told the operator to delete a
+ * record that was already correct. Wrong instructions are worse than no
+ * instructions, hence the quorum.
+ */
+const RESOLVERS = [['8.8.8.8'], ['9.9.9.9'], ['1.1.1.1']];
+
+const resolvers = RESOLVERS.map((servers) => {
+  const resolver = new Resolver();
+  resolver.setServers(servers);
+  return { name: servers[0], resolver };
+});
 
 const az = (...args) => {
   const result = spawnSync('az', args, { encoding: 'utf8', shell: true });
@@ -100,13 +118,29 @@ const isCloudflare = (address) =>
  * at the app is the only state Azure can validate.
  */
 async function inspectDns() {
-  try {
-    const cnames = await resolver.resolveCname(hostname);
-    return { kind: cnames.includes(target) ? 'ready' : 'wrong-target', detail: cnames.join(', ') };
-  } catch {
-    // No CNAME in the answer. Addresses instead means either Cloudflare is
-    // proxying the record and hiding it, or an A record was created by
-    // mistake; nothing at all means it is not published yet.
+  const cnames = new Set();
+  const dissenters = [];
+
+  for (const { name, resolver } of resolvers) {
+    try {
+      for (const cname of await resolver.resolveCname(hostname)) cnames.add(cname);
+    } catch {
+      dissenters.push(name);
+    }
+  }
+
+  if (cnames.size > 0) {
+    const detail = [...cnames].join(', ');
+    if (dissenters.length > 0) {
+      console.log(`· ${dissenters.join(', ')} returned no CNAME; ignoring, others answered`);
+    }
+    return { kind: cnames.has(target) ? 'ready' : 'wrong-target', detail };
+  }
+
+  // No resolver saw a CNAME. Addresses instead means either Cloudflare is
+  // proxying the record and hiding it, or an A record was created by mistake;
+  // nothing at all means it is not published yet.
+  for (const { resolver } of resolvers) {
     try {
       const addresses = await resolver.resolve4(hostname);
       return {
@@ -114,9 +148,11 @@ async function inspectDns() {
         detail: addresses.join(', '),
       };
     } catch {
-      return { kind: 'missing', detail: '' };
+      // try the next resolver
     }
   }
+
+  return { kind: 'missing', detail: '' };
 }
 
 const DNS_ATTEMPTS = 40;
