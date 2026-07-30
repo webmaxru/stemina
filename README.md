@@ -89,6 +89,17 @@ It uploads an MP3 and records console, runtime log, network per worker, GPU
 adapter details and the DOM, then reports what was in flight if anything
 stalls. See [`scripts/browser/README.md`](scripts/browser/README.md).
 
+To check a deployed origin without downloading the model:
+
+```sh
+node scripts/browser/check-origin.mjs        # ORIGIN=… for another host
+```
+
+That asks the browser itself whether `crossOriginIsolated` is true, which is
+the only answer that counts — response headers can look right while the page
+is not actually isolated, and the difference is one WebAssembly thread versus
+many.
+
 ### Checking the maths against PyTorch
 
 The transforms are verified against the model author's own capture rather than
