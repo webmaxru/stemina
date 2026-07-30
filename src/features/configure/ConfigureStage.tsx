@@ -28,7 +28,7 @@ const OVERLAP_NOTES: readonly { readonly max: number; readonly text: string }[] 
   { max: 0.3, text: 'Recommended. A third of the track is separated twice and averaged.' },
   {
     max: 0.51,
-    text: 'Slowest, and about half as fast again as the default. Every moment is separated twice, which softens the ticks and hiss a stem can pick up.',
+    text: 'Slowest, and about half as fast again as the default. Every moment is separated twice, which takes about a decibel off the hiss a sparse stem can pick up. It does not remove ticks — those come from the model, not from the seams.',
   },
 ];
 

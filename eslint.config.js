@@ -16,6 +16,9 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       '.test',
+      // The real-browser harness keeps a persistent Chrome profile here, and
+      // Chrome's own bundled extensions are not ours to lint.
+      '.browser-profile',
     ],
   },
 

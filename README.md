@@ -180,55 +180,80 @@ speed and applies from the next run, and it stays on until you turn it off.
 
 Solo a bass stem and you may hear faint ticks in time with the drums; solo a
 sparse stem and you may hear a low hiss. Neither is a bug in the export, and
-neither is a seam between segments — both come from the model, and every
-separator built this way has them.
+neither is a seam between segments. **A tick is a drum hit the model filed under
+the wrong instrument**, and nothing downstream can take it back out.
 
-The model works on a spectrogram, deciding how much of each time–frequency cell
-belongs to each stem. Those cells are 2048 samples long — **46 ms**. A cell is
-either kept or removed as a unit, so a drum hit that is not perfectly removed
-leaves its energy spread across the whole 46 ms, including the half that falls
-_before_ the hit. Measured on real output, that residue is symmetric about the
-transient, reaching about 23 ms either side — exactly the window half-width.
-Sound cannot arrive before its own onset, which is what identifies the artefact:
-it is the shape of the window, not the shape of a drum.
+That is measured, not inferred. Detecting the forty most prominent clicks in a
+bass stem and asking what else is happening at those instants:
 
-In the mix you never hear it, because the drums mask it. Alone in a bass stem —
-which has essentially nothing of its own above 2 kHz — there is nothing left to
-do the masking, and a 12 ms tick 45 dB below the bass is completely exposed. The
-hiss in a sparse stem is the same effect without the transients: cells that were
-almost silent, kept at low level, continuously.
+| stem  | clicks landing on a top-1 % drum onset | expected by chance |
+| ----- | -------------------------------------- | ------------------ |
+| bass  | 10 / 40                                | 0.4                |
+| piano | 21 / 40                                | 0.4                |
 
-What helps:
+Twenty-five and fifty-three times the chance rate. The mixture itself shows no
+onset there at all — a kick inside a dense mix is unremarkable — so the click is
+not something the file already had. The model heard a transient, split it, and
+gave a share of it to an instrument that was not playing it.
 
-- **Filter the ticks out where the stem has nothing to lose.** In a bass stem
-  the artefact and the instrument barely overlap: everything above 3 kHz holds
-  about a millionth of the stem's energy, yet carries ticks peaking at
-  −28 dBFS and standing 54 dB above that band's own floor. Low-passing a bass
-  stem at 3–4 kHz changes its level by less than a thousandth of a decibel and
-  takes the ticks with it. **Check before you cut, though — this only works
-  when the artefact sits above the instrument's own range.** Measured on the
-  same track, the piano stem's residue is centred at 1.5–3 kHz, only 35 dB
-  down and squarely inside the register the piano is playing in; there is no
-  cut there that is not also an edit.
-- **Raise the segment overlap.** At 25 % a third of the track is separated
-  twice and averaged; at 50 % all of it is. The two passes analyse the audio on
-  different frame grids, so their artefacts differ and partly cancel while the
-  music adds up. It costs about half as long again to run.
-- **Try the fp32 model** if you have the memory and patience. Nothing about the
-  artefact points at fp16, but it removes the question.
+Which is why the click sits where it does. Ninety-five per cent of its energy is
+**below 500 Hz**: it is a kick drum, occupying exactly the range the bass is
+there for. There is no band you can remove that contains the tick and not the
+instrument.
+
+The hiss is the other half of the same story. The model works on
+time–frequency cells 2048 samples long — **46 ms** — and keeps or removes each
+as a unit, so a transient that is not perfectly removed spreads its residue
+across the whole cell, including the half that falls _before_ the hit. Measured
+on real output that residue is symmetric about the transient and reaches about
+23 ms either side, exactly the window half-width. Sound cannot arrive before its
+own onset, which is what identifies it: it is the shape of the window, not the
+shape of a drum.
+
+In a mix you hear none of it, because the drums mask it. Alone, there is nothing
+left to do the masking.
+
+### What was tried
+
+Every plausible repair was built and measured against real separations of the
+same track. The numbers are A-weighted click prominence — how far a click stands
+above its own surroundings to the ear — and none of them is a fix:
+
+| change                                   | effect on clicks       | verdict                               |
+| ---------------------------------------- | ---------------------- | ------------------------------------- |
+| Low-pass at 3 kHz, where a bass is empty | −1.2 dB                | the tick is below 500 Hz              |
+| Low-pass at 1 kHz                        | −3.2 dB                | dulls the instrument to buy 3 dB      |
+| Segment overlap 25 % → 50 %              | 0 dB at p99            | ~1 dB off the hiss, nothing off ticks |
+| Crossfade shape (raised cosine vs Tukey) | ≤ 0.10 dB              | already within 0.03 dB of optimal     |
+| Mask sharpening (α-Wiener, α = 2)        | −5.7 dB, but 11 dB SDR | musical noise; far worse overall      |
+
+The reason averaging cannot help is that there is nothing left to average away.
+Where two segments overlap, the model separates the same audio twice on
+different frame grids — and the two answers correlate at **r = 0.79**. Averaging
+only removes the part of an error that differs between the two, so the ceiling
+is 0.48 dB, and the crossfade already achieves 0.45 dB of it. The model does not
+make a random mistake that a second look would catch; it makes the same
+judgement both times, because it is a judgement.
+
+### What actually helps
+
+- **Play the stems together.** The click is a drum transient, so the drums stem
+  covers it exactly. It is only exposed in solo.
 - **Start from the best source you have.** A low-bitrate MP3 carries its own
   pre-echo, for the same reason, and separation strips away the masking that was
   hiding it.
+- **Raise the overlap** if the problem is hiss rather than ticks. It buys about
+  a decibel, and costs half as long again to run.
+- **Edit it out** where one click is ruining a take. The Slice bench cuts on
+  zero crossings with raised-cosine fades, which is the surgical version of this
+  and the only one that knows which click you mean.
 
-Stemina does not apply any of this for you. Which band is safe to cut depends
-on the stem and the track, and a de-clicker that guessed wrong would quietly
-remove the pick attack along with the tick — so the export stays a faithful
-copy of what the model produced and the filtering is left to your DAW.
-
-What does not help is anything downstream. The exported file is a faithful copy
-of what the model produced: the transform chain round-trips a chunk to within
-120 dB of full scale, at the exact geometry the app ships
-(`packages/separator/test/geometry.test.ts`), and the segment cross-fade is
+Stemina ships no de-clicker, and that is a decision rather than an omission: on
+this evidence every automatic version either does nothing or removes the
+instrument along with the artefact. The export stays a faithful copy of what the
+model produced — the transform chain round-trips a chunk to within 120 dB of
+full scale at the exact geometry the app ships
+(`packages/separator/test/geometry.test.ts`), and the segment crossfade is
 tested for seams at every overlap setting.
 
 ## Requirements

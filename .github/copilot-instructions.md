@@ -168,6 +168,20 @@ Things that cost time to discover:
   clearing OPFS and reloading still yields a fast "download" from `huggingface.co`.
   That is what "it skipped the download" reports mean.
 - `DOM.enable` is required before `DOM.getDocument`.
+- **OPFS directory iteration order is not creation order.** Session ids are
+  `run-<Date.now().toString(36)>`, so sort by `(length, localeCompare)` to find
+  the newest. Taking the first entry made a 12-minute GPU run extract the
+  _previous_ run's stems, and the numbers looked entirely plausible.
+  `.test/extract.mjs` is fixed; `run-capture.mjs` still has the bug.
+- Re-attaching to the persistent `--user-data-dir` profile and reading OPFS is
+  far cheaper than re-running, so a botched extraction costs nothing. The path
+  is `stemina/sessions/<id>/` — there is a `ROOT = 'stemina'` prefix in
+  `packages/separator/src/cache/opfs.ts`.
+- React ignores a direct `el.value = …` on a range input. Use the native setter
+  from `HTMLInputElement.prototype` and dispatch a bubbling `input` event.
+- `runSeparation` executes on the **main thread** (`pipeline.ts` creates the
+  workers), so a `globalThis` tap in the scheduler's `consume()` can capture
+  per-segment estimates and POST them to the lab server. Revert it afterwards.
 - The app's `#debug` flag persists in `localStorage`; omitting the hash does not
   turn it off.
 - Compare UI text with digits replaced by `#` when detecting a stall — the
@@ -602,10 +616,18 @@ level nor a session's severity can be altered live.
 `.debug`. Level classes are `levelDebug` / `levelInfo` / `levelWarn` /
 `levelError`, reached through an explicit `Record<DiagnosticLevel, string>`.
 
-### Clicks in exported stems are the model's pre-echo, not our stitching
+### Clicks in exported stems are drum hits filed under the wrong instrument
 
-Reported as "clicks" in downloaded stems. Four measurements, in this order,
-because each one rules out a cheaper explanation than the next:
+Reported as "clicks" in downloaded stems. The finding took two passes. The
+first established the artefact's _shape_; the second established its _cause_,
+and overturned the mitigation the first had recommended. Both are below,
+because the wrong answer is the one a future session is most likely to
+re-derive.
+
+#### What it is
+
+Four measurements, in this order, because each rules out a cheaper explanation
+than the next:
 
 1. **No step discontinuities.** Not one, anywhere. Beware the first detector
    you reach for: comparing each sample-to-sample jump against the signal's
@@ -626,42 +648,73 @@ because each one rules out a cheaper explanation than the next:
    energy before its own onset. That is a windowed transform, and the ±23 ms
    spread is the half-width of the model's 2048-sample (46.4 ms) Hann window.
 
-So: masking-based separation leaves a transient's residue spread over one
-analysis window, half of it as pre-echo. The bass stem's own floor above 5 kHz
-is −104 dBFS, so a −61 dBFS median burst is completely unmasked. The piano
-stem's version is not bursty at all — above 1.5 kHz it is a flat −62 dBFS
-residue, heard as hiss rather than ticks. Same cause, different exposure.
+And then the one that names it. Take the forty most prominent clicks in a stem
+(A-weighted loudness envelope, 512/128, peak above the local median) and ask
+what else is happening at those instants — `.test/attribution.mjs`:
 
-The only lever the app has is **overlap**: at 0.25 the double-covered fraction
-is 44100/132300 = one third; at 0.5 it is all of it, for 1.5× the run time.
-Because `step` (132300) is not a multiple of `hopLength` (512), consecutive
-segments analyse on grids offset by 0.4 hop, so their artefacts differ and
-partly cancel. `ConfigureStage`'s copy now says this instead of talking about
-seams, which is not what a user with ticks is hearing.
+| stem  | clicks on a top-1 % drum onset | chance | clicks on a top-1 % onset in the mixture |
+| ----- | ------------------------------ | ------ | ---------------------------------------- |
+| bass  | 10 / 40                        | 0.4    | 1 / 40                                   |
+| piano | 21 / 40                        | 0.4    | 1 / 40                                   |
 
-**The lever the _user_ has is a low-pass, and its cost was measured** — this is
-the strongest mitigation and it is free on the right stem. Splitting each stem
-at a range of corner frequencies with a linear-phase 4096-point overlap-add
-filter (`.test/tradeoff.mjs`; linear phase matters, a minimum-phase filter
-smears the transients being measured) gives, for the bass stem:
+25× and 53× chance. **A click is a drum transient the model assigned to the
+wrong stem** — real audio from the mixture, put in the wrong place. The mixture
+column is the control: a kick inside a dense mix produces no unusual onset, so
+the click is not something the source already had.
 
-| fc    | discarded band RMS | stem level lost | tick peak in band | band peak above its own median |
-| ----- | ------------------ | --------------- | ----------------- | ------------------------------ |
-| 3 kHz | −73.3 dBFS         | < 0.001 dB      | −27.6 dBFS        | 54.5 dB                        |
-| 5 kHz | −83.4 dBFS         | < 0.001 dB      | −31.1 dBFS        | 43.0 dB                        |
-| 8 kHz | −102.0 dBFS        | < 0.001 dB      | −46.4 dBFS        | 22.6 dB                        |
+#### Why nothing downstream can remove it
 
-Full-band RMS is −20.9 dBFS, so the whole band above 3 kHz is 52 dB down — a
-millionth of the stem's energy — while carrying ticks that peak at −28 dBFS.
-That last column is the one that identifies a band as artefact rather than
-content: 54 dB of peak-above-median means isolated spikes on near-silence.
+**95 % of a bass click's excess energy is below 500 Hz** (`.test/verify-highcut.mjs`,
+octave-band tick-minus-background). It is a kick drum, sitting in exactly the
+range the bass stem exists for. Measured in A-weighted click prominence, which
+is the number that decides audibility:
 
-**Do not generalise it.** The piano stem, run as a control, inverts the result:
-its residue band is 1.5–3 kHz at −63.2 dBFS, only 35 dB below full-band and
-inside the register the instrument is actually playing. There is no safe cut.
-This is why the app ships **no** de-clicker — the safe band is a per-stem,
-per-track judgement, and a wrong guess removes the pick attack with the tick.
-`README.md` states the measurement and leaves the filtering to the user's DAW.
+| intervention                              | Δ click prominence | note                                   |
+| ----------------------------------------- | ------------------ | -------------------------------------- |
+| low-pass 6 kHz                            | −0.70 dB           |                                        |
+| low-pass 3 kHz (the "obviously safe" one) | −1.17 dB           |                                        |
+| low-pass 1 kHz                            | −3.15 dB           | and −0.11 dB of the whole stem         |
+| overlap 0.25 → 0.50                       | ~0 dB at p99       | ~1 dB off HF _hiss_, nothing off ticks |
+| crossfade shape (raised cosine ↔ Tukey)   | ≤ 0.10 dB          | already 0.03 dB from the ceiling       |
+| α-Wiener mask sharpening, α = 2           | −5.7 dB            | but 11.1 dB SDR — musical noise        |
+
+**The overlap result is the one to be careful with.** `max` and `p99.9` of
+click prominence appear to improve by 12–25 dB at overlap 0.5, and that is
+noise: `p99` over 6,500–12,700 frames is unchanged on all five stems, and the
+piano moves the _wrong_ way (+6.4 dB at max). This is the second time an
+extreme order statistic produced a spurious headline in this project. **Quote
+p99 or band energy; never p99.9 or max.**
+
+Averaging cannot help because there is nothing left to average away: two
+segments separating the same audio on different frame grids produce 3–8 kHz
+output correlated at **r = 0.79**, so the ceiling for any weighting is
+`10·log10((1+r)/2)` = 0.48 dB and the shipped raised cosine already achieves
+0.45 dB. The model does not make a random error that a second look would catch.
+It makes the same judgement twice, because it is a judgement.
+
+A **flat** weighting is invalid regardless of the numbers: at each step
+boundary the _identity_ of the contributing segments changes, so `w(0) =
+w(chunk) = 0` is a continuity requirement, not a taste. Between those zeros the
+shape is free — and worth ≤ 0.10 dB.
+
+#### The low-pass recommendation was wrong, and was removed
+
+An earlier session measured that a bass stem's band above 3 kHz holds a
+millionth of its energy while carrying ticks 54 dB above that band's own floor,
+and concluded that low-passing there "takes the ticks with it". The first half
+is true. The conclusion is false: that band holds a millionth of the _tick_
+too. It was never checked against the tick, only against the stem.
+
+A full detector was built on that premise — a calibrated two-statistic rule
+(band energy ≤ −45 dB **and** ≥ 90 % of it inside the loudest 1 % of frames,
+which correctly cut bass and guitar while refusing drums, vocals and piano)
+plus a Blackman windowed-sinc FIR via FFT overlap-add. It worked exactly as
+designed and bought 1.2 dB. **It was deleted rather than shipped**, because a
+tool that appears to address clicks and does not is worse than no tool. Do not
+rebuild it. If you want the code it is in this file's history.
+
+The practical advice that survives: the click is a drum transient, so the drums
+stem covers it exactly — it is only exposed in solo.
 
 **`chunkSamples % hopLength !== 0` in production and `=== 0` in the tests.**
 176400/512 = 344.5, so the last **272 samples** of every chunk sit past the
@@ -676,13 +729,39 @@ the tail fails it with 0.59. (The tail is in fact reconstructed correctly, to
 carries a weight of at most `ramp[271]` ≈ 9.3e-5, so even a wrong tail would be
 80 dB down except on the final segment.)
 
-The analysis scripts are scratch and live in the gitignored `.test/`, which also
-holds the stems they were run against. The two miscalibrated detectors were
-deleted; what remains (`characterise.mjs`, `meanshape.mjs`, `envshape.mjs`,
-`spectra.mjs`, `dump.mjs`) is the chain that produced the finding, and it takes
-a WAV path as `argv[2]` so a second track can be checked. Node needs
-`--max-old-space-size=4096` for a 63 MB file and each pass takes 2–5 minutes.
-None of it is a substitute for looking at raw samples first.
+#### Measuring this again
+
+The scripts are scratch and live in the gitignored `.test/`, alongside the
+stems they ran against. The chain that matters:
+
+| script               | answers                                                             |
+| -------------------- | ------------------------------------------------------------------- |
+| `lib.mjs`            | WAV IO, FFT, contract-matching STFT/iSTFT — self-tests to −150 dBFS |
+| `consistency.mjs`    | the stem↔mixture lag, and whether Σstems reconstructs the mix       |
+| `attribution.mjs`    | do the clicks coincide with drum onsets                             |
+| `verify-highcut.mjs` | where a click's energy actually is, per octave                      |
+| `perceptual.mjs`     | A-weighted click prominence, per low-pass corner                    |
+| `coverage.mjs`       | click severity in singly- vs doubly-covered stretches               |
+| `weighting.mjs`      | inter-segment correlation and the crossfade comparison              |
+
+Things that cost time here:
+
+- **Measure the lag; never reuse a constant.** The app's stems lag an ffmpeg
+  decode of the same file by **529 samples** on a 60 s excerpt and by 1105 on
+  the full file. Cross-correlate Σstems against the mixture each time. A wrong
+  lag yields NaN, not a bad number.
+- The ffmpeg decode is _shorter_ than the app's output (2,646,767 vs
+  2,647,296 frames). Clamp to the overlap or `mix[i]` is `undefined`.
+- Σ of the six stems reconstructs the mixture at **34.6 dB (L) / 35.0 dB (R)**
+  SDR, so the mixture is a valid reference for any mixture-referenced method.
+- **α-Wiener is a dead end for this model.** Mean `|bass|/|mix|` in 3–8 kHz is
+  0.0012 — the model has already suppressed that band by ~58 dB, so there is no
+  greedy mask to correct. BS-RoFormer estimates directly; it is not a masking
+  model.
+- Node needs `--max-old-space-size=8192`, and a pass over a 60 s stem takes
+  2–7 minutes.
+- **`.test/extract.mjs` sorts OPFS session ids**; `run-capture.mjs` does not.
+  See the OPFS note below.
 
 ### `npx prettier --write` on the whole tree is not safe
 
