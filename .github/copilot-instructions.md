@@ -38,6 +38,14 @@ piano`. Display order is a separate concern.
 - Inputs are `spec_real`/`spec_imag` `[1, 2, 1025, 345]` float32; outputs are
   `[1, 6, 2, 1025, 345]`. 44.1 kHz stereo, nFft 2048, hop 512, hann,
   `center=true`, `normalized=false`.
+- **The signal path is `decode → resample → STFT → graph → iSTFT →
+raised-cosine crossfade → sink → encode`, and nothing in it repairs the
+  audio.** Every stage after the graph is reconstruction, with fixed
+  coefficients and no dependence on content: no de-clicker, no de-noiser, no
+  filtering, no normalisation, no dither. That is a decision, not an omission —
+  a de-clicker was built to passing tests and then deleted; see "Clicks in
+  exported stems" below before adding one. The chain round-trips to −120 dBFS
+  at the production geometry (`test/geometry.test.ts`).
 
 ### Transformers.js cannot host this model (ADR-0001)
 

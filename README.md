@@ -156,6 +156,44 @@ src/                    the application
   features/             one directory per screen
 ```
 
+### The signal path
+
+Everything that happens to the audio, in order. There is one path and nothing
+branches off it:
+
+| stage   | what it does                                                                               |
+| ------- | ------------------------------------------------------------------------------------------ |
+| decode  | `decodeAudioData`, then linear resampling to 44.1 kHz stereo                               |
+| segment | 176,400-sample (4 s) windows, overlapped by 25 % at the default setting                    |
+| STFT    | nFft 2048, hop 512, periodic Hann, `center=true`, `normalized=false` → `[1, 2, 1025, 345]` |
+| model   | one ONNX graph, all six stems at once → `[1, 6, 2, 1025, 345]`                             |
+| iSTFT   | weighted overlap-add, divided by the accumulated window energy                             |
+| stitch  | raised-cosine crossfade between neighbouring segments, then flush to the sink              |
+| export  | mediabunny — WAV, FLAC or MP3                                                              |
+
+**Nothing repairs the audio.** Every stage after the model is reconstruction: it
+turns spectra back into a continuous waveform, and it would be there whether or
+not anything sounded wrong. There is no de-clicker, no de-noiser, no filtering,
+no normalisation, no dither and no second model. Every coefficient is fixed and
+none of them depends on the content, so what the graph emits is what you
+download — to within −120 dBFS at the geometry the app actually ships
+(`packages/separator/test/geometry.test.ts`). Why it stays that way is in [When a
+stem ticks or hisses](#when-a-stem-ticks-or-hisses).
+
+Two of those stages divide by something that can reach zero, and both guard it.
+The inverse transform divides by the summed squared window at each sample, which
+tapers away at the ends of a frame run, so samples where that sum falls below
+1e-8 are zeroed rather than amplified into noise. The mixer divides by the summed
+crossfade weight, which never drops below one, because the outermost edges of the
+track are deliberately left unfaded.
+
+The three heavy stages run at the same time in separate workers: while the graph
+holds the GPU on segment _n_, the forward transform of _n+1_ and the inverse
+transform of _n−1_ run beside it. The GPU is the bottleneck, so keeping it fed
+rather than idle between transforms is most of the throughput.
+
+### Driving the engine
+
 The engine is a separate package with no dependency on the UI. It is driven
 through a small facade shaped like a Transformers.js pipeline:
 
@@ -180,7 +218,7 @@ ergonomics people expect. The reasoning is written up in
 
 ## Design notes
 
-Four decisions worth reading before changing things:
+Six decisions worth reading before changing things:
 
 - [ADR-0001](docs/adr/0001-no-transformers-js.md) — why not Transformers.js
 - [ADR-0002](docs/adr/0002-upstream-audio-to-audio.md) — what an upstream
