@@ -62,16 +62,18 @@ npm run dev
 Then open the URL printed in the terminal. A WebGPU-capable browser — Chrome or
 Edge 121+ — makes the difference between minutes and tens of minutes.
 
-| Command               | What it does                                                          |
-| --------------------- | --------------------------------------------------------------------- |
-| `npm run dev`         | Dev server, with the cross-origin isolation headers the runtime needs |
-| `npm run build`       | Typecheck, then build to `dist/`                                      |
-| `npm run typecheck`   | Both TypeScript projects, no emit                                     |
-| `npx eslint .`        | Lint                                                                  |
-| `npx vitest run`      | DSP correctness, scheduler integration, and app render tests          |
-| `npm run fixtures`    | Fetch `reference.npz` (49 MB) to enable the PyTorch parity tests      |
-| `npm run verify`      | Typecheck, lint, tests, build, and the build guard                    |
-| `npm run check:build` | Assert the built output is deployable and correctly packaged          |
+| Command                   | What it does                                                          |
+| ------------------------- | --------------------------------------------------------------------- |
+| `npm run dev`             | Dev server, with the cross-origin isolation headers the runtime needs |
+| `npm run build`           | Typecheck, then build to `dist/`                                      |
+| `npm run typecheck`       | Both TypeScript projects, no emit                                     |
+| `npx eslint .`            | Lint                                                                  |
+| `npx vitest run`          | DSP correctness, scheduler integration, and app render tests          |
+| `npm run fixtures`        | Fetch `reference.npz` (49 MB) to enable the PyTorch parity tests      |
+| `npm run brand`           | Regenerate the icons and the social card from the vector mark         |
+| `npm run verify`          | Typecheck, lint, tests, build, and the build guard                    |
+| `npm run check:build`     | Assert the built output is deployable and correctly packaged          |
+| `npm run check:discovery` | Assert a live origin really serves `robots.txt` and friends           |
 
 ### Testing in a real browser
 
@@ -136,6 +138,38 @@ One warning if you debug DNS by hand: **Cloudflare's own `1.1.1.1` reports no
 CNAME** for names in a Cloudflare-hosted zone when asked for that record type
 specifically, even though the record is there and every other resolver returns
 it. Ask `8.8.8.8` before concluding anything.
+
+### Being found
+
+A single-page app has one page, so its metadata is static and lives in
+[`index.html`](index.html): canonical URL, description, Open Graph and Twitter
+cards, a `WebApplication` + `Person` JSON-LD graph, and a `<noscript>` block
+that describes the app in prose for anyone — or anything — arriving without
+JavaScript. `public/` carries `robots.txt`, `sitemap.xml`, `site.webmanifest`
+and an [`llms.txt`](public/llms.txt) written for agents rather than crawlers.
+AI crawlers are allowed; there is nothing here to protect, because there is no
+user content on the server.
+
+The icons and the 1200×630 social card are generated from one vector mark by
+`npm run brand`, which rasterises through the Chromium that Playwright has
+already downloaded — no image dependency, and no dependency in CI, because the
+results are committed. The card draws the six stem colours as an arrangement,
+with rests, which is the honest picture of what the app produces.
+
+**The trap on this host.** Static Web Apps answers any path not listed in
+`navigationFallback.exclude` with `index.html` and a **200**. A file that is
+missing from the exclusion list does not 404 — it serves an HTML page to a
+crawler that asked for `robots.txt`, at a plausible length, and looks fine in a
+browser. `npm run check:build` therefore asserts every discovery file exists in
+`dist/` and is excluded, and against a deployed site:
+
+```sh
+npm run check:discovery        # ORIGIN=… for another host
+```
+
+fetches each one and checks the bytes — PNG signatures, the ICO header, the
+card's actual pixel dimensions, valid JSON in the manifest — rather than the
+status code, which on this host proves nothing.
 
 ## How it is put together
 

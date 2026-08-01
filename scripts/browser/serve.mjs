@@ -22,6 +22,15 @@ const TYPES = {
   '.onnx': 'application/octet-stream',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
+  // Kept in step with `mimeTypes` in public/staticwebapp.config.json, so
+  // scripts/check-discovery.mjs means the same thing here as in production.
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 createServer((req, res) => {

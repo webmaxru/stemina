@@ -4,16 +4,155 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <title>Stemina — six stems, no server</title>
+    <meta name="theme-color" content="#0c0a09" />
+
+    <title>Stemina — six-stem audio separation in your browser</title>
     <meta
       name="description"
       content="Split any track into bass, drums, vocals, guitar, piano and other — entirely in your browser, on your GPU. Your audio never leaves your device."
     />
+    <meta name="author" content="Maxim Salnikov" />
+    <link rel="canonical" href="https://stemina.bpmtech.no/" />
+
+    <!--
+      The app is also reachable on its azurestaticapps.net origin. The canonical
+      above is what keeps the two from competing; robots is explicit so no
+      crawler has to infer intent from silence.
+    -->
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Stemina" />
+    <meta property="og:url" content="https://stemina.bpmtech.no/" />
+    <meta property="og:title" content="Stemina — six-stem audio separation in your browser" />
+    <meta
+      property="og:description"
+      content="Split any track into bass, drums, vocals, guitar, piano and other — entirely in your browser, on your GPU. Your audio never leaves your device."
+    />
+    <meta property="og:image" content="https://stemina.bpmtech.no/og-cover.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Six coloured waveform lanes labelled bass, drums, other, vocals, guitar and piano, under the Stemina wordmark."
+    />
+    <meta property="og:locale" content="en" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Stemina — six-stem audio separation in your browser" />
+    <meta
+      name="twitter:description"
+      content="Split any track into bass, drums, vocals, guitar, piano and other — entirely in your browser, on your GPU. Your audio never leaves your device."
+    />
+    <meta name="twitter:image" content="https://stemina.bpmtech.no/og-cover.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Six coloured waveform lanes labelled bass, drums, other, vocals, guitar and piano, under the Stemina wordmark."
+    />
+
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Stemina" />
+
     <link rel="preconnect" href="https://huggingface.co" crossorigin />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://stemina.bpmtech.no/#website",
+            "url": "https://stemina.bpmtech.no/",
+            "name": "Stemina",
+            "description": "Six-stem audio source separation that runs entirely in the browser.",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://stemina.bpmtech.no/#author" }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://stemina.bpmtech.no/#app",
+            "name": "Stemina",
+            "url": "https://stemina.bpmtech.no/",
+            "isPartOf": { "@id": "https://stemina.bpmtech.no/#website" },
+            "applicationCategory": "MultimediaApplication",
+            "applicationSubCategory": "Audio source separation",
+            "operatingSystem": "Any, in a web browser",
+            "browserRequirements": "Requires WebAssembly. WebGPU strongly recommended.",
+            "inLanguage": "en",
+            "isAccessibleForFree": true,
+            "license": "https://opensource.org/licenses/MIT",
+            "image": "https://stemina.bpmtech.no/og-cover.png",
+            "screenshot": "https://stemina.bpmtech.no/og-cover.png",
+            "description": "Stemina splits a music file into six separated stems — bass, drums, other, vocals, guitar and piano — using the BS-RoFormer-SW model run locally through ONNX Runtime Web on WebGPU, with a WebAssembly fallback. There is no server: the audio is decoded, separated and exported on the device, and nothing is uploaded.",
+            "featureList": [
+              "Separates a track into six stems: bass, drums, other, vocals, guitar, piano",
+              "Runs the model on-device with WebGPU, falling back to WebAssembly",
+              "Uploads nothing; audio never leaves the browser",
+              "Accepts MP3, WAV, FLAC, M4A and OGG input",
+              "Exports WAV 16-bit, WAV 32-bit float, MP3, FLAC, or every stem as a ZIP",
+              "Multi-track player with per-stem solo, mute and gain",
+              "Cuts regions out of any stem and saves them as samples",
+              "Caches the model on-device and resumes an interrupted download",
+              "Restores a finished separation after a reload"
+            ],
+            "author": { "@id": "https://stemina.bpmtech.no/#author" }
+          },
+          {
+            "@type": "Person",
+            "@id": "https://stemina.bpmtech.no/#author",
+            "name": "Maxim Salnikov",
+            "url": "https://github.com/webmaxru",
+            "sameAs": ["https://github.com/webmaxru"]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div
+        style="
+          margin: 0 auto;
+          max-width: 46rem;
+          padding: 3rem 1.5rem;
+          background: #0c0a09;
+          color: #ede6da;
+          font-family: system-ui, sans-serif;
+          line-height: 1.6;
+        "
+      >
+        <h1 style="font-size: 2rem; letter-spacing: 0.02em">Stemina</h1>
+        <p style="font-size: 1.15rem">
+          Stemina splits a music file into six separated stems — bass, drums, other, vocals, guitar
+          and piano — entirely inside your browser. Your audio is never uploaded.
+        </p>
+        <p>
+          The separation model runs on your own GPU through WebGPU, and falls back to WebAssembly
+          where WebGPU is unavailable. Because every stage happens on the device, Stemina needs
+          JavaScript to run. <strong>Please enable JavaScript and reload this page.</strong>
+        </p>
+        <h2>What it does</h2>
+        <ul>
+          <li>Accepts MP3, WAV, FLAC, M4A and OGG.</li>
+          <li>Produces six stems: bass, drums, other, vocals, guitar and piano.</li>
+          <li>Plays them back together, with solo, mute and gain on every lane.</li>
+          <li>Cuts regions out of any stem and saves them as samples.</li>
+          <li>Exports WAV, MP3 or FLAC, one stem at a time or all of them as a ZIP.</li>
+        </ul>
+        <h2>What it needs</h2>
+        <p>
+          A recent desktop browser. WebGPU makes separation several times faster; without it the
+          WebAssembly path still works, more slowly. The model is about 336 MB and is downloaded
+          once, then kept on the device.
+        </p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
-import { globSync } from 'node:fs';
+import { globSync, existsSync } from 'node:fs';
 
 /**
  * Guard the things a build can lose without failing.
@@ -17,6 +17,13 @@ import { globSync } from 'node:fs';
  * no CPU use, no clue — the app just says it is starting, forever. This
  * repository shipped exactly that bug, and only a check on the built output
  * can stop it returning, because every source file still reads correctly.
+ *
+ * The discovery files are here for a related reason. Static Web Apps answers
+ * every path not listed in `navigationFallback.exclude` with `index.html` and
+ * a 200, so a missing exclusion does not 404 — it serves an HTML page to a
+ * crawler asking for `robots.txt`, and looks fine in a browser. Status codes
+ * prove nothing on this host; the file has to be checked for existence and
+ * for being excluded.
  */
 
 const REQUIRED_HEADERS = {
@@ -26,6 +33,32 @@ const REQUIRED_HEADERS = {
 
 /** Emscripten's pthread bootstrap, which belongs to ORT's own module alone. */
 const PTHREAD_SPAWN = /new URL\(import\.meta\.url\)/;
+
+/** Root files a crawler or an agent will ask for, and the glob that saves each. */
+const DISCOVERY_FILES = {
+  'robots.txt': '/*.txt',
+  'sitemap.xml': '/*.xml',
+  'llms.txt': '/*.txt',
+  'site.webmanifest': '/*.webmanifest',
+  'favicon.svg': '/*.svg',
+  'favicon.ico': '/*.ico',
+  'apple-touch-icon.png': '/*.png',
+  'icon-192.png': '/*.png',
+  'icon-512.png': '/*.png',
+  'icon-maskable-512.png': '/*.png',
+  'og-cover.png': '/*.png',
+};
+
+/** Tags that decide how the page is titled, linked and previewed. */
+const REQUIRED_HEAD = [
+  ['canonical link', /<link[^>]+rel="canonical"[^>]+href="https:\/\/[^"]+"/],
+  ['robots meta', /<meta[^>]+name="robots"/],
+  ['og:title', /<meta[^>]+property="og:title"/],
+  ['og:image', /<meta[^>]+property="og:image"[^>]+content="https:\/\/[^"]+"/],
+  ['twitter:card', /<meta[^>]+name="twitter:card"/],
+  ['manifest link', /<link[^>]+rel="manifest"/],
+  ['JSON-LD block', /<script type="application\/ld\+json">/],
+];
 
 const failures = [];
 const notes = [];
@@ -46,6 +79,49 @@ if (!(config.navigationFallback?.exclude ?? []).includes('/ort/*')) {
 const html = await readFile('dist/index.html', 'utf8');
 if (!html.includes('/assets/')) {
   failures.push('index.html does not reference any hashed asset');
+}
+
+for (const [label, pattern] of REQUIRED_HEAD) {
+  if (!pattern.test(html)) failures.push(`index.html is missing its ${label}`);
+}
+
+const jsonLd = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+if (jsonLd) {
+  try {
+    JSON.parse(jsonLd);
+    notes.push('JSON-LD parses');
+  } catch (error) {
+    failures.push(`index.html JSON-LD is not valid JSON: ${error.message}`);
+  }
+}
+
+const excluded = config.navigationFallback?.exclude ?? [];
+for (const [file, glob] of Object.entries(DISCOVERY_FILES)) {
+  if (!existsSync(`dist/${file}`)) {
+    failures.push(`dist/${file} is missing: crawlers and link previews will get index.html`);
+  } else if (!excluded.includes(glob)) {
+    failures.push(
+      `staticwebapp.config.json: ${glob} is not excluded from the SPA fallback, so ` +
+        `/${file} would be served as index.html with a 200`,
+    );
+  }
+}
+notes.push(`${Object.keys(DISCOVERY_FILES).length} discovery files present and fallback-excluded`);
+
+const manifest = existsSync('dist/site.webmanifest')
+  ? JSON.parse(await readFile('dist/site.webmanifest', 'utf8'))
+  : {};
+for (const icon of manifest.icons ?? []) {
+  if (!existsSync(`dist${icon.src}`)) {
+    failures.push(`site.webmanifest points at ${icon.src}, which is not in dist/`);
+  }
+}
+
+if (
+  existsSync('dist/robots.txt') &&
+  !(await readFile('dist/robots.txt', 'utf8')).includes('Sitemap: https://')
+) {
+  failures.push('robots.txt has no absolute Sitemap: line');
 }
 
 const glue = globSync('dist/ort/*/ort-wasm-simd-threaded.jsep.mjs');

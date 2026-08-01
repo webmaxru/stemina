@@ -3,7 +3,17 @@
   "trailingSlash": "auto",
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/assets/*", "/ort/*", "/*.svg", "/*.wasm"]
+    "exclude": [
+      "/assets/*",
+      "/ort/*",
+      "/*.svg",
+      "/*.wasm",
+      "/*.png",
+      "/*.ico",
+      "/*.txt",
+      "/*.xml",
+      "/*.webmanifest"
+    ]
   },
   "globalHeaders": {
     "Cross-Origin-Opener-Policy": "same-origin",
@@ -26,6 +36,18 @@
       }
     },
     {
+      "route": "/*.{png,ico,svg}",
+      "headers": {
+        "Cache-Control": "public, max-age=604800"
+      }
+    },
+    {
+      "route": "/*.{txt,xml,webmanifest}",
+      "headers": {
+        "Cache-Control": "public, max-age=3600"
+      }
+    },
+    {
       "route": "/index.html",
       "headers": {
         "Cache-Control": "no-cache"
@@ -38,6 +60,11 @@
     ".json": "application/json",
     ".svg": "image/svg+xml",
     ".woff2": "font/woff2",
-    ".woff": "font/woff"
+    ".woff": "font/woff",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".txt": "text/plain; charset=utf-8",
+    ".xml": "application/xml",
+    ".webmanifest": "application/manifest+json"
   }
 }

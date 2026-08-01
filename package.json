@@ -24,7 +24,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "fixtures": "node scripts/fetch-fixtures.mjs",
+    "brand": "node scripts/brand-assets.mjs",
     "check:build": "node scripts/check-isolation.mjs",
+    "check:discovery": "node scripts/check-discovery.mjs",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run check:build"
   },
   "dependencies": {

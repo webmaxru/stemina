@@ -366,6 +366,59 @@ things change:
 way to say "there is no backend" is `api_location: ''`. The action does not fail
 on unknown inputs, so a typo here is invisible unless you read the annotations.
 
+### Discovery files, and the 200 that means nothing
+
+`robots.txt`, `sitemap.xml`, `llms.txt`, `site.webmanifest` and every icon live
+in `public/`. Each one **must** have its extension in
+`navigationFallback.exclude`, or Static Web Apps answers it with `index.html`
+and a 200 — the same trap that once served an 817-byte HTML document as an ORT
+module. `check-isolation.mjs` now asserts all eleven exist in `dist/` **and**
+that their glob is excluded, and `scripts/check-discovery.mjs` fetches them from
+a live origin and checks the bytes: PNG and ICO signatures, the card's real
+`IHDR` dimensions, JSON that parses, an absolute `Sitemap:` line. Both were
+negative-tested. Add a new discovery file and you must touch three places —
+`public/`, the `exclude` list, and `DISCOVERY_FILES` in the guard.
+
+`scripts/browser/serve.mjs` carries the same `mimeTypes` table as the SWA
+config, so a local `check:discovery` means what the deployed one will. Keep them
+in step or the local run passes on `application/octet-stream`.
+
+### Generating the brand assets
+
+`npm run brand` writes the favicon `.ico`, the Apple touch icon, the PWA icons
+and the 1200×630 social card by rasterising SVG through the Chromium Playwright
+has already cached. `… brand icons` and `… brand og` narrow it, because each
+render is a browser launch and the full set takes about four minutes.
+
+- The rasters are **committed**. CI has no image libraries and does not need
+  one; the generator exists so the next change is a command, not archaeology.
+- Output must stay deterministic — the waveforms come from a seeded LCG, so a
+  re-run produces identical bytes and no git churn. Do not reach for
+  `Math.random()`.
+- Two bugs to not reintroduce: the mark's horizontal inset is **derived** from
+  the widest bar, because passing it drew the mark 19 px left of centre inside
+  the maskable icon's safe zone; and `radius` is a **fraction** of the tile, not
+  user units, because a value above half the viewBox silently turns the tile
+  into a circle.
+- The 16 px favicon uses a **four**-bar ladder. Six 2.5-unit bars in 16 pixels
+  is three device pixels each including the gap, which reads as grey mud.
+- `--screenshot=` needs an **absolute** path, and the invocation only works
+  reliably from Node's `execFileSync`; the same flags typed at PowerShell wrote
+  no file and exited 0.
+
+### Metadata for a page that does not exist until JS runs
+
+There is one page and no router, so everything static goes in `index.html`:
+canonical, robots, Open Graph, Twitter, a `WebApplication` + `Person` JSON-LD
+graph, and a `<noscript>` block that actually describes the app. Google renders
+JavaScript and will see the app's own `<h1>` ("Take the record apart") — the
+searchable terms live in the title, description, JSON-LD `featureList` and the
+noscript prose instead, which is why the headline was left alone.
+
+Do **not** add a repo link. `webmaxru/stemina` is private, so `sameAs` points at
+the owner's GitHub profile only, and that was checked for a 200 before it was
+written down.
+
 ### The custom domain, and why Cloudflare must stay grey
 
 The site answers on **`stemina.bpmtech.no`** as well as the generated
