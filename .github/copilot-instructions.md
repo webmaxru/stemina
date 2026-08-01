@@ -201,6 +201,55 @@ Things that cost time to discover:
   cheapest way to force single-threaded ORT and test thread-related theories
   without rebuilding.
 
+### Auditing the layout at phone sizes
+
+`scripts/browser/mobile-audit.mjs` renders the app at five real device metrics
+and reports horizontal overflow, sub-44 px touch targets and oversized pinned
+elements. `PATHS=` takes a comma-separated list, so the studio can be reached
+through `dev-preview.html` — the live site only ever shows the landing page
+without a GPU and a 336 MB download.
+
+- **`Emulation.setUserAgentOverride` must carry `userAgentMetadata`.** Without
+  it Chrome keeps the desktop client hints, `navigator.userAgentData.mobile`
+  stays `false`, and the capability probe correctly concludes this is not a
+  phone — so the phone-only UI never renders and the emulation tests nothing.
+  DevTools' own device mode sets this; raw CDP does not.
+- **An element can overflow without the document scrolling.** The sample bin's
+  rows ran 45 px past a 375 px screen while `.rows` clipped them, so Save and
+  delete were _unreachable_ rather than off-screen. `scrollWidth > clientWidth`
+  alone would have reported the page as fine. Walk the elements.
+- **The audit measures border boxes, so a `::after` hit-area expansion is
+  invisible to it.** The solo/mute keys will keep being reported at 26×26 even
+  though a thumb now has 44 px. Don't "fix" them by growing the button; the
+  lane head has no room at 8.5 rem.
+- A full-page `Page.captureScreenshot` renders `position: sticky` elements at
+  their current scroll offset, so the transport appears to sit on top of the
+  lanes. That is an artefact. The `pinned` measurement in the audit is the real
+  answer, because it reads `getBoundingClientRect` against the live viewport.
+- `--headless=new` reports a desktop GPU regardless of the emulated device.
+  Nothing about speed, thermals or memory can be learned this way.
+
+### What the capability probe cannot tell you
+
+Every probe in `capability.ts` except one asks whether a _feature_ is present.
+A phone answers yes to all of them and still may not finish: iOS 26 and Chrome
+on Android both ship WebGPU, and separation is a twenty-minute sustained GPU
+load that throttles, gets backgrounded, or hits a per-tab memory ceiling.
+
+`probePlatform()` is therefore the one judgement in the file, and its output
+feeds `handheldAdvisory()` — the single source of the phone caution, used by
+both `summary` and `DropStage`. Two things to keep:
+
+- **iPadOS sends a desktop Safari user agent.** The only tell is
+  `maxTouchPoints > 1` on a `Macintosh`. A Mac with a touchscreen does not
+  exist.
+- **`userAgentData.mobile` must win over the coarse-pointer heuristic**, or
+  every touchscreen laptop gets a phone warning. `capability.test.ts` pins
+  both directions.
+
+A handheld is cautioned, never blocked. The engine cannot know that a given
+phone will fail, and refusing one that would have worked is the worse error.
+
 ### Environment
 
 - Plan mode blocks `npm` and `curl.exe`.

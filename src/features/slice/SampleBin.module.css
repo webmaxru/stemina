@@ -88,7 +88,6 @@
   color: var(--bone);
   border-color: var(--rule-bright);
 }
-
 .icon[data-on='true'] {
   color: var(--live);
   border-color: var(--live-sunk);
@@ -104,6 +103,48 @@
   align-items: center;
   gap: var(--s3);
   flex-wrap: wrap;
+}
+
+/*
+ * On a phone the row's seven items measure ~420px, and `.rows` clips the
+ * overflow rather than scrolling it — so Save and delete become unreachable
+ * rather than merely off-screen. Below 30rem the name takes a line of its own
+ * and the readings and controls sit beneath it. The stem colour moves from an
+ * inline bar to the row's left edge, which survives the wrap intact.
+ */
+@media (max-width: 30rem) {
+  .row {
+    flex-wrap: wrap;
+    row-gap: var(--s2);
+    border-left: 3px solid var(--stem);
+  }
+
+  .swatch {
+    display: none;
+  }
+
+  .name {
+    flex: 1 1 100%;
+  }
+
+  /* The audition button; pushes itself and everything after it to the right. */
+  .row > button:first-of-type {
+    margin-left: auto;
+  }
+}
+
+/* 1.75rem is 28px. Extend the hit area past the border rather than growing
+   the key, which would loosen a deliberately dense row. */
+@media (pointer: coarse) {
+  .icon {
+    position: relative;
+  }
+
+  .icon::after {
+    content: '';
+    position: absolute;
+    inset: -0.5rem -0.25rem;
+  }
 }
 
 .formatPick {

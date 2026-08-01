@@ -71,7 +71,11 @@ export function ConfigureStage() {
     if (next.length > 0) updateSettings({ stems: next });
   };
 
-  const estimateSeconds = estimateRuntime(track.durationSeconds, report?.preferredDevice ?? null);
+  const estimateSeconds = estimateRuntime(
+    track.durationSeconds,
+    report?.preferredDevice ?? null,
+    report?.platform.handheld ?? false,
+  );
 
   return (
     <div className={styles.wrap}>
@@ -221,12 +225,22 @@ export function ConfigureStage() {
  *
  * Better to say "a few minutes" and be right than to show a precise figure
  * derived from a benchmark this device has never run.
+ *
+ * The handheld multiplier is a guess and is marked as one on screen. A phone
+ * GPU has a fraction of a laptop's throughput and throttles once it is warm,
+ * so quoting the desktop figure would be the one number here that is
+ * confidently wrong.
  */
-function estimateRuntime(durationSeconds: number, device: string | null): string {
+function estimateRuntime(
+  durationSeconds: number,
+  device: string | null,
+  handheld: boolean,
+): string {
   if (!device) return 'checking device';
-  const factor = device === 'webgpu' ? 0.4 : 4;
+  const factor = (device === 'webgpu' ? 0.4 : 4) * (handheld ? 6 : 1);
   const seconds = durationSeconds * factor;
-  if (seconds < 60) return 'well under a minute';
-  if (seconds < 300) return `roughly ${Math.round(seconds / 60)} minutes`;
-  return `${Math.round(seconds / 60)} minutes or so`;
+  const hedge = handheld ? ', at a guess' : '';
+  if (seconds < 60) return `well under a minute${hedge}`;
+  if (seconds < 300) return `roughly ${Math.round(seconds / 60)} minutes${hedge}`;
+  return `${Math.round(seconds / 60)} minutes or so${hedge}`;
 }

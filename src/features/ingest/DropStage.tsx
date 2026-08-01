@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
+import { handheldAdvisory } from '@stemina/separator';
 import { useSession } from '../../state/sessionStore';
+import { useCapability } from '../../state/capabilityStore';
 import { BandLadder } from '../../ui/BandLadder';
 import { formatPercent } from '../../ui/format';
 import { SavedSessions } from './SavedSessions';
@@ -20,6 +22,7 @@ export function DropStage() {
   const phase = useSession((state) => state.phase);
   const decodeProgress = useSession((state) => state.decodeProgress);
   const selectFile = useSession((state) => state.selectFile);
+  const report = useCapability((state) => state.report);
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
@@ -32,6 +35,7 @@ export function DropStage() {
   );
 
   const decoding = phase === 'decoding';
+  const advisory = report ? handheldAdvisory(report) : null;
 
   return (
     <div className={styles.stage}>
@@ -101,6 +105,13 @@ export function DropStage() {
               Separation runs entirely on this device. The model is fetched once from Hugging Face
               and cached; your music is only ever read by code running in this tab.
             </p>
+
+            {advisory && (
+              <aside className={styles.advisory}>
+                <span className="eyebrow">On a handheld</span>
+                <p>{advisory}</p>
+              </aside>
+            )}
 
             <SavedSessions />
           </>

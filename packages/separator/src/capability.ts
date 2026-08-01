@@ -56,11 +56,35 @@ export interface MediaReport {
   readonly reason: string | null;
 }
 
+/**
+ * What kind of machine this is, as far as it can honestly be told.
+ *
+ * Every other probe here asks "is this feature present". That is the wrong
+ * question for a phone, which answers yes to all of them and still cannot
+ * finish the job: separation is a twenty-minute sustained GPU load, and a
+ * handheld will throttle, background the tab, or run out of storage long
+ * before the arithmetic is the problem. None of that is detectable — so this
+ * report exists to let the summary say so rather than promise a green light
+ * it cannot keep.
+ */
+export interface PlatformReport {
+  /** A phone or tablet: touch-first, no hover, and no mains power. */
+  readonly handheld: boolean;
+  /**
+   * iOS or iPadOS, where every browser is WebKit underneath. Two consequences
+   * matter: the per-tab memory ceiling is lower than a desktop's, and stored
+   * data is evicted after seven days without a visit unless the site is
+   * installed to the home screen — which means re-downloading the model.
+   */
+  readonly appleHandheld: boolean;
+}
+
 export interface CapabilityReport {
   readonly webgpu: WebGpuReport;
   readonly wasm: WasmReport;
   readonly storage: StorageReport;
   readonly media: MediaReport;
+  readonly platform: PlatformReport;
   /** The backend the engine would pick for `device: 'auto'`. */
   readonly preferredDevice: Exclude<Device, 'auto'> | null;
   /** True when separation can run at all, by any route. */
@@ -208,8 +232,7 @@ function probeWasm(): WasmReport {
 
 async function probeStorage(): Promise<StorageReport> {
   const opfs =
-    typeof navigator !== 'undefined' &&
-    typeof navigator.storage?.getDirectory === 'function';
+    typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function';
 
   if (!opfs) {
     return {
@@ -255,7 +278,8 @@ function probeMedia(): MediaReport {
       'WebCodecs is unavailable, so decoding falls back to Web Audio and compressed exports are limited to WAV and FLAC.',
     );
   }
-  if (!webAudio) notes.push('Web Audio is unavailable, so stems cannot be previewed in the browser.');
+  if (!webAudio)
+    notes.push('Web Audio is unavailable, so stems cannot be previewed in the browser.');
 
   return { webCodecs, webAudio, reason: notes.length ? notes.join(' ') : null };
 }
@@ -265,18 +289,96 @@ function describeError(error: unknown): string {
   return String(error);
 }
 
+/**
+ * Is this a handheld?
+ *
+ * There is no reliable answer, so this takes the three signals that exist and
+ * prefers the least guessy. `userAgentData.mobile` is a real browser-supplied
+ * boolean but is Chromium-only. Failing that, a device that reports a coarse
+ * pointer *and* no hover is a touchscreen without a mouse, which is the
+ * property that actually matters. The user-agent string is the last resort,
+ * and iPadOS makes it necessary: it identifies itself as a Mac, and is only
+ * distinguishable by having a touchscreen.
+ */
+function probePlatform(): PlatformReport {
+  if (typeof navigator === 'undefined') return { handheld: false, appleHandheld: false };
+
+  const ua = navigator.userAgent ?? '';
+  const touchPoints = navigator.maxTouchPoints ?? 0;
+
+  // iPadOS reports itself as a Mac; a Mac with a touchscreen does not exist.
+  const appleHandheld = /iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);
+
+  const uaMobile = (navigator as { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile;
+  if (typeof uaMobile === 'boolean') {
+    return { handheld: uaMobile || appleHandheld, appleHandheld };
+  }
+
+  const coarse =
+    typeof matchMedia === 'function' &&
+    matchMedia('(pointer: coarse)').matches &&
+    matchMedia('(hover: none)').matches;
+
+  return { handheld: coarse || appleHandheld, appleHandheld };
+}
+
+/**
+ * The caution a phone earns even when every probe comes back green.
+ *
+ * Deliberately not a refusal. The engine has no way to know that a given
+ * handheld will fail, and blocking one that would have worked is worse than
+ * letting someone try. But "Ready to run" on its own is a promise about a
+ * twenty-minute job that this device is the least likely to keep, so it is
+ * qualified — here, once, so the engine summary and the screen cannot drift.
+ */
+function advisoryFor(
+  platform: PlatformReport,
+  preferred: Exclude<Device, 'auto'> | null,
+): string | null {
+  if (!platform.handheld || preferred === null) return null;
+
+  if (preferred !== 'webgpu') {
+    return 'Without WebGPU this would fall to the CPU, which on a handheld is slow enough not to be worth starting. A desktop browser is the way to run this.';
+  }
+
+  const lines = [
+    'Separation runs on this device\u2019s GPU, and a handheld will take far longer than a laptop, get warm, and need this tab kept in the foreground the whole way through. Start with a short track.',
+  ];
+  if (platform.appleHandheld) {
+    lines.push(
+      'iOS also clears cached data after about a week without a visit, so the model is downloaded again unless you add this page to your home screen.',
+    );
+  }
+  return lines.join(' ');
+}
+
+/**
+ * The handheld caution for a completed report, or `null` on a desktop.
+ *
+ * The same text the engine folds into `summary`, exposed separately so the UI
+ * can place it where the decision is made rather than restating it.
+ */
+export function handheldAdvisory(report: CapabilityReport): string | null {
+  return advisoryFor(report.platform, report.preferredDevice);
+}
+
 function summarise(
   webgpu: WebGpuReport,
   wasm: WasmReport,
+  platform: PlatformReport,
   preferred: Exclude<Device, 'auto'> | null,
 ): string {
+  const advisory = advisoryFor(platform, preferred);
+
   if (preferred === 'webgpu') {
     const gpu = webgpu.adapterLabel ?? 'your GPU';
-    return webgpu.f16
+    const ready = webgpu.f16
       ? `Ready to run on ${gpu} with half-precision weights.`
       : `Ready to run on ${gpu}. Half-precision is unsupported here, so the larger full-precision model will be used.`;
+    return advisory ? `${ready} ${advisory}` : ready;
   }
   if (preferred === 'wasm') {
+    if (advisory) return advisory;
     return wasm.threads
       ? `WebGPU is unavailable, so separation will run on ${wasm.suggestedThreads} CPU threads. Expect it to take considerably longer.`
       : 'WebGPU is unavailable and multi-threading is off, so separation will run on a single CPU thread. Expect this to be very slow.';
@@ -294,6 +396,7 @@ export async function detectCapabilities(): Promise<CapabilityReport> {
   const [webgpu, storage] = await Promise.all([probeWebGpu(), probeStorage()]);
   const wasm = probeWasm();
   const media = probeMedia();
+  const platform = probePlatform();
 
   const preferredDevice: Exclude<Device, 'auto'> | null = webgpu.available
     ? 'webgpu'
@@ -306,9 +409,10 @@ export async function detectCapabilities(): Promise<CapabilityReport> {
     wasm,
     storage,
     media,
+    platform,
     preferredDevice,
     usable: preferredDevice !== null,
-    summary: summarise(webgpu, wasm, preferredDevice),
+    summary: summarise(webgpu, wasm, platform, preferredDevice),
   };
 }
 

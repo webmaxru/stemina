@@ -49,10 +49,12 @@ export {
 
 export {
   detectCapabilities,
+  handheldAdvisory,
   preferredDtype,
   type CapabilityReport,
   type CapabilityStatus,
   type MediaReport,
+  type PlatformReport,
   type StorageReport,
   type WasmReport,
   type WebGpuReport,

@@ -1,6 +1,6 @@
 # Real-browser harness
 
-Three files that drive the built app through real Chrome on a real GPU, using
+Files that drive the built app through real Chrome on a real GPU, using
 the Chrome DevTools Protocol and **no dependencies** — Node 22 has a global
 `WebSocket`, which is all the protocol needs.
 
@@ -40,6 +40,35 @@ on integrated graphics.
 
 That last one is the cheapest way to test a thread-related theory: it changes
 the thread count without rebuilding anything.
+
+### Auditing phone and tablet layouts
+
+`mobile-audit.mjs` is the same machinery pointed at a different question: does
+the interface fit, and can the controls be hit with a thumb.
+
+```sh
+npm run audit:mobile                          # the live site's landing page
+
+npm run dev
+ORIGIN=http://localhost:5173 \
+PATHS='/,/dev-preview.html?view=mix,/dev-preview.html?view=slice&sel=1&cut=4' \
+npm run audit:mobile
+```
+
+It exits non-zero if any viewport scrolls horizontally, and writes a screenshot
+per viewport per path to `shots/mobile/`. Three traps:
+
+- `Emulation.setUserAgentOverride` needs `userAgentMetadata` or
+  `navigator.userAgentData.mobile` stays `false` and the app correctly decides
+  this is not a phone — so the phone-only UI never renders.
+- An element can overflow while the document does not scroll, if an ancestor
+  clips it. That is worse, not better: the controls become unreachable. The
+  audit walks elements rather than trusting `scrollWidth`.
+- A `::after` hit-area expansion does not change `getBoundingClientRect`, so
+  targets fixed that way are still reported as small.
+
+**It cannot tell you anything about speed or memory.** Headless Chrome reports
+the host GPU whatever device it is pretending to be.
 
 ## What it records
 

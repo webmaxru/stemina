@@ -217,6 +217,34 @@
   }
 }
 
+/*
+ * Touch. The solo and mute keys are 1.6rem so a six-lane stack stays compact
+ * on a desk; that is 26px, well under a thumb. Rather than grow them — the
+ * lane head has no room at 8.5rem — the hit area is extended past the border,
+ * mostly vertically, where the lane head has height to spare.
+ *
+ * The keyboard hint is the transport's only direct `.hint` child; the other
+ * one is the loading ellipsis inside the play button. Advice about Space and
+ * the arrow keys is dead weight on a phone, and it is a whole wrapped line of
+ * a bar that is already sticky.
+ */
+@media (pointer: coarse) {
+  .toggle {
+    position: relative;
+  }
+
+  .toggle::after {
+    content: '';
+    position: absolute;
+    inset-block: -0.6rem;
+    inset-inline: -0.2rem;
+  }
+
+  .transport > .hint {
+    display: none;
+  }
+}
+
 /* Bench switch. Two benches, one clock — the note says which is which so the
    labels can stay one word each. */
 .views {

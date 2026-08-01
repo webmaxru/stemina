@@ -88,6 +88,29 @@
   line-height: 1.5;
 }
 
+/*
+ * Shown only on a phone or tablet. Not an error and not styled as one — the
+ * device can run this, it will just take a while and needs looking after. The
+ * left rule is the same device the lanes and sample rows use to mark a thing
+ * that belongs to something.
+ */
+.advisory {
+  margin-top: var(--s4);
+  max-width: 32rem;
+  padding: var(--s3) var(--s4);
+  border-left: 2px solid var(--stem-vocals);
+  background: var(--panel);
+  display: grid;
+  gap: var(--s2);
+}
+
+.advisory p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--bone-dim);
+  line-height: 1.55;
+}
+
 .ladderColumn {
   height: min(60vh, 30rem);
 }

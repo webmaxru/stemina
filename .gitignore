@@ -44,5 +44,8 @@ npm-debug.log*
 scripts/browser/*.mp3
 scripts/browser/*.txt
 
+# Screenshots written by the browser harness (mobile-audit and friends)
+shots/
+
 # Scratch audio for investigating artefacts — stems are tens of MB each
 .test/
