@@ -808,7 +808,7 @@ code {
   text-transform: uppercase;
   cursor: pointer;
 }
-.strip__play:hover {
+.strip__play:not([disabled]):hover {
   border-color: var(--bone-faint);
 }
 .strip__play[disabled] {

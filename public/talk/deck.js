@@ -667,6 +667,10 @@
           lane.peaks = peaksOf(rendered[i], 400);
         });
         drawAll();
+        // The button ships disabled: rendering six parts takes a moment, and a
+        // click before the buffers exist would flip the label to Stop and play
+        // silence. Found on the deployed origin, where the load is not instant.
+        playBtn.disabled = false;
       },
       function () {
         disable(
@@ -680,6 +684,23 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(drawAll, 120);
     });
+
+    /* Draw when the lanes actually have a size, not when the script happens to
+       run. On a cold load over the network the stylesheet can still be pending
+       when the offline render resolves, and an unstyled <button> shrink-wraps
+       to nothing — so every canvas got measured at zero width and painted
+       blank, and the playhead never moved. Only the deployed build showed it;
+       locally the CSS always won the race. This also covers the font swap and
+       entering fullscreen. */
+    if (window.ResizeObserver) {
+      var lastWidth = 0;
+      new ResizeObserver(function (entries) {
+        var width = Math.round(entries[0].contentRect.width);
+        if (width < 2 || width === lastWidth) return;
+        lastWidth = width;
+        drawAll();
+      }).observe(lanesEl);
+    }
   }
 
   /* The keyboard hint has done its job once you have used the keyboard. */
