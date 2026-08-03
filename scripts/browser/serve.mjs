@@ -15,6 +15,9 @@ const PORT = Number(process.argv[3] ?? 8099);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
+  // Chrome refuses a stylesheet whose type is not text/css in standards mode,
+  // whatever nosniff says, and the page then renders unstyled with no error.
+  '.css': 'text/css; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',

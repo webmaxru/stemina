@@ -92,4 +92,18 @@ export default tseslint.config(
       'no-console': 'off',
     },
   },
+
+  /**
+   * The talk deck in `public/talk/` is a classic browser script on purpose. It
+   * has no build step and relative paths so it opens over `file://` from a
+   * laptop with no network, which rules out ES modules.
+   */
+  {
+    files: ['public/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      sourceType: 'script',
+      globals: globals.browser,
+    },
+  },
 );

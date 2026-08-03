@@ -269,6 +269,12 @@ Six decisions worth reading before changing things:
 - [ADR-0006](docs/adr/0006-opfs-for-model-weights.md) — why the 336 MB model
   lives in OPFS rather than Cache Storage
 
+The whole build, told as one story — what broke, what measurement reversed, and
+what is still unverified — is in
+[**docs/build-story.md**](docs/build-story.md). The conference talk it became is
+a self-contained deck at [`/talk/`](https://stemina.bpmtech.no/talk/); it opens
+from `file://` too, so it runs from a USB stick with no network.
+
 Contributor notes, including every gotcha that cost time, are in
 [`.github/copilot-instructions.md`](.github/copilot-instructions.md).
 

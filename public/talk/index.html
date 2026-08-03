@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Every track is a sample pack — Stemina</title>
+    <meta
+      name="description"
+      content="Splitting a finished record into six stems, entirely in a browser tab, on WebGPU. The build story behind Stemina."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0c0a09" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="deck.css" />
+  </head>
+
+  <body>
+    <!--
+      The deck is a classic script and relative paths on purpose: it has to open
+      from a USB stick over file:// on a conference laptop as readily as it does
+      from the deployed origin. Fonts are self-hosted for a second reason — this
+      origin is served COEP: require-corp, which blocks a font CDN outright.
+    -->
+
+    <a class="skip" href="#deck">Skip to the slides</a>
+
+    <!-- Fixed chrome: the channel strip, the six-lane rail, the counter. -->
+    <div class="channel" aria-hidden="true">
+      <span class="channel__no" data-channel-no>01</span>
+      <span class="channel__bar"></span>
+      <span class="channel__name" data-channel-name>Locked in the record</span>
+    </div>
+
+    <nav class="rail" aria-label="Sections">
+      <ol class="rail__lanes" data-rail></ol>
+      <p class="rail__caption">
+        six lanes, in the order the model emits them
+        <span class="rail__count" data-counter>01 / 23</span>
+      </p>
+    </nav>
+
+    <main class="deck" id="deck">
+      <!-- ═══ ACT 1 · BASS ═══════════════════════════════════════════════ -->
+
+      <section class="slide slide--hero" data-act="0" aria-labelledby="s1">
+        <div class="slide__inner">
+          <p class="eyebrow">Web AI Summit · lightning talk</p>
+          <h1 class="display display--xl" id="s1">Every track is<br />a <em>sample pack</em>.</h1>
+          <p class="lede lede--wide">
+            Split it into stems right in your browser. Offline, private, free.
+          </p>
+
+          <!-- The signature. Six parts, synthesised by this page, on one clock. -->
+          <figure class="strip" data-strip>
+            <figcaption class="strip__head">
+              <span class="eyebrow">Six stems, made by your browser — solo one</span>
+              <button class="strip__play" type="button" data-play aria-live="polite">
+                <span class="strip__glyph" data-play-glyph>▶</span>
+                <span data-play-label>Play</span>
+              </button>
+            </figcaption>
+            <div class="strip__lanes" data-lanes></div>
+            <p class="strip__note" data-strip-note>
+              Every part is oscillators and noise, rendered on the spot.
+            </p>
+          </figure>
+
+          <p class="hint" data-hint>→ or space to advance · F for fullscreen</p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="0" aria-labelledby="s2">
+        <div class="slide__inner">
+          <p class="eyebrow">Where this comes from</p>
+          <h2 class="display" id="s2">I am a fan of three things.</h2>
+          <ol class="fan">
+            <li class="fan__item"><span class="fan__no">01</span>Electronic music</li>
+            <li class="fan__item"><span class="fan__no">02</span>DJing with samples</li>
+            <li class="fan__item"><span class="fan__no">03</span>Web AI</li>
+          </ol>
+          <p class="lede">
+            This is about what happened when the third solved a problem I had with the first two.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="0" aria-labelledby="s3">
+        <div class="slide__inner">
+          <p class="eyebrow">The problem</p>
+          <h2 class="display" id="s3">The sample you want is locked inside a finished record.</h2>
+          <ul class="list">
+            <li>A bassline buried under a vocal.</li>
+            <li>Four bars of piano that were never released on their own.</li>
+            <li>A kick that sits exactly right, welded to a hat that does not.</li>
+          </ul>
+          <p class="pull">For years, the answer was an EQ, a filter, and a lot of hope.</p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="0" aria-labelledby="s4">
+        <div class="slide__inner">
+          <p class="eyebrow">Then three things changed</p>
+          <h2 class="display" id="s4">All at once, and all in the browser.</h2>
+          <div class="cards">
+            <div class="card">
+              <p class="card__k">Models</p>
+              <p class="card__v">Source separation got good enough to trust.</p>
+            </div>
+            <div class="card">
+              <p class="card__k">Runtimes</p>
+              <p class="card__v">ONNX Runtime Web got fast, and got a GPU backend.</p>
+            </div>
+            <div class="card">
+              <p class="card__k">WebGPU</p>
+              <p class="card__v">A laptop became a machine that could actually run one.</p>
+            </div>
+          </div>
+          <p class="lede">So I built it. No server, no account, no upload.</p>
+        </div>
+      </section>
+
+      <!-- ═══ ACT 2 · DRUMS ══════════════════════════════════════════════ -->
+
+      <section class="slide" data-act="1" aria-labelledby="s5">
+        <div class="slide__inner">
+          <p class="eyebrow">The signal path</p>
+          <h2 class="display" id="s5">One path, and nothing branches off it.</h2>
+          <ol class="chain">
+            <li class="chain__step"><b>decode</b><span>to 44.1 kHz stereo</span></li>
+            <li class="chain__step"><b>segment</b><span>4 s, 25% overlap</span></li>
+            <li class="chain__step"><b>STFT</b><span>2048 / 512, Hann</span></li>
+            <li class="chain__step chain__step--hot"><b>model</b><span>on the GPU</span></li>
+            <li class="chain__step"><b>iSTFT</b><span>weighted overlap-add</span></li>
+            <li class="chain__step"><b>stitch</b><span>raised-cosine crossfade</span></li>
+          </ol>
+          <p class="lede">
+            Everything after the model is reconstruction. No de-clicker, no de-noiser, no filtering,
+            no second model — for a reason I will get to.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="1" aria-labelledby="s6">
+        <div class="slide__inner">
+          <p class="eyebrow">The model</p>
+          <h2 class="display" id="s6">A band-split transformer, in a tab.</h2>
+          <dl class="spec">
+            <div class="spec__row">
+              <dt>graph</dt>
+              <dd>BS-RoFormer-SW, six stems, ONNX</dd>
+            </div>
+            <div class="spec__row">
+              <dt>weights</dt>
+              <dd><b>352,778,874 bytes</b> · fp16 · cached in OPFS</dd>
+            </div>
+            <div class="spec__row">
+              <dt>in</dt>
+              <dd><code>spec_real</code>, <code>spec_imag</code> — <b>[1, 2, 1025, 345]</b></dd>
+            </div>
+            <div class="spec__row">
+              <dt>out</dt>
+              <dd><code>out_spec_*</code> — <b>[1, 6, 2, 1025, 345]</b></dd>
+            </div>
+            <div class="spec__row">
+              <dt>nodes</dt>
+              <dd>6,627, all placed on the WebGPU provider</dd>
+            </div>
+          </dl>
+          <p class="lede">
+            It takes spectrogram coefficients and returns spectrogram coefficients. The transforms
+            are <em>my</em> problem — which decides most of what follows.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide slide--figure" data-act="1" aria-labelledby="s7">
+        <div class="slide__inner">
+          <p class="eyebrow">The one constant you cannot change</p>
+          <p class="bignum">176,400</p>
+          <h2 class="display" id="s7">samples. Exactly four seconds.</h2>
+          <p class="lede lede--wide">
+            ONNX reports that dimension as dynamic. It is not. BS-RoFormer caches its rotary
+            embeddings by sequence length, and the trace baked one in.
+          </p>
+          <p class="pull pull--warn">
+            Feed it a different length and it does not error. It produces confident, plausible,
+            completely wrong audio.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="1" aria-labelledby="s8">
+        <div class="slide__inner">
+          <p class="eyebrow">Keeping the GPU fed</p>
+          <h2 class="display" id="s8">Three workers, one clock.</h2>
+          <div class="pipe">
+            <div class="pipe__row">
+              <span class="pipe__k">forward</span
+              ><span class="pipe__b pipe__b--a">segment n+1</span>
+            </div>
+            <div class="pipe__row">
+              <span class="pipe__k">model</span><span class="pipe__b pipe__b--b">segment n</span>
+            </div>
+            <div class="pipe__row">
+              <span class="pipe__k">inverse</span
+              ><span class="pipe__b pipe__b--c">segment n−1</span>
+            </div>
+          </div>
+          <p class="lede">
+            The GPU is the bottleneck, so the whole design is about never letting it wait for a
+            transform. Everything heavy is off the main thread, and the interface stays at sixty
+            frames while it runs.
+          </p>
+        </div>
+      </section>
+
+      <!-- ═══ ACT 3 · OTHER ══════════════════════════════════════════════ -->
+
+      <section class="slide" data-act="2" aria-labelledby="s9">
+        <div class="slide__inner">
+          <p class="eyebrow">The obvious first question</p>
+          <h2 class="display" id="s9">Can this just be a Transformers.js task?</h2>
+          <p class="lede lede--wide">
+            It wraps ONNX Runtime Web. It resolves and caches Hugging Face models. It has a WebGPU
+            option. It gives you <code>pipeline()</code>. Everyone in this room would reach for it
+            first.
+          </p>
+          <p class="pull">So I read the source instead of the documentation.</p>
+        </div>
+      </section>
+
+      <section class="slide slide--figure" data-act="2" aria-labelledby="s10">
+        <div class="slide__inner">
+          <p class="eyebrow">src/utils/audio.js — <code>spectrogram()</code></p>
+          <h2 class="display" id="s10">This is the wall.</h2>
+          <pre class="code"><code>// documented: `power: null` returns a complex spectrogram
+// implemented, in every branch:<b class="formula">re ** 2 + im ** 2</b></code></pre>
+          <p class="lede lede--wide">
+            That is magnitude. The phase is gone. My model consumes real and imaginary parts as
+            separate tensors and returns masked complex spectra that have to be inverted back to
+            audio.
+          </p>
+          <p class="pull pull--warn">
+            Phase-sensitive separation cannot survive a transform that throws phase away.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="2" aria-labelledby="s11">
+        <div class="slide__inner">
+          <p class="eyebrow">And four more, each verified in the tree</p>
+          <h2 class="display" id="s11">None of them recoverable together.</h2>
+          <ul class="findings">
+            <li>
+              <b>No custom tasks.</b> <code>SUPPORTED_TASKS</code> is a module-local
+              <code>Object.freeze</code>, never exported, with no registration hook.
+            </li>
+            <li>
+              <b>No <code>audio-to-audio</code>.</b> Absent from the registry; listed as unsupported
+              in v4.
+            </li>
+            <li>
+              <b>The model will not load.</b> <code>config.json</code> is required and weight paths
+              are constructed, not literal.
+            </li>
+            <li>
+              <b>No inverse STFT.</b> None. The library has never needed to turn a spectrogram back
+              into audio.
+            </li>
+          </ul>
+          <p class="lede">
+            It supplies none of the three things this problem needs: the task type, a
+            phase-preserving forward transform, and an inverse. A wrapper to fight, not a foundation
+            to stand on.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="2" aria-labelledby="s12">
+        <div class="slide__inner">
+          <p class="eyebrow">So: ONNX Runtime Web, directly</p>
+          <h2 class="display" id="s12">But keep the ergonomics.</h2>
+          <pre
+            class="code"
+          ><code>const separator = await <b>pipeline</b>('<b>audio-to-audio</b>', undefined, {
+  device: 'auto',
+  dtype: 'fp16',
+  <b>progress_callback</b>: (load) =&gt; show(load.message),
+});
+
+const { stems } = await separator.separate(file, { overlap: 0.25 });</code></pre>
+          <p class="lede lede--wide">
+            That snake_case callback, in an otherwise camelCase codebase, is not an oversight. It is
+            a deliberate echo of the API this could one day be. If the task ever lands upstream,
+            migrating means reimplementing one file.
+          </p>
+        </div>
+      </section>
+
+      <!-- ═══ ACT 4 · VOCALS ═════════════════════════════════════════════ -->
+
+      <section class="slide" data-act="3" aria-labelledby="s13">
+        <div class="slide__inner">
+          <p class="eyebrow">Two response headers</p>
+          <h2 class="display" id="s13">This is what buys you threads.</h2>
+          <pre class="code code--lg"><code>Cross-Origin-Opener-Policy:   same-origin
+Cross-Origin-Embedder-Policy: require-corp</code></pre>
+          <p class="lede lede--wide">
+            Isolation is the price of <code>SharedArrayBuffer</code>, and
+            <code>SharedArrayBuffer</code> is the price of more than one WebAssembly thread. On the
+            fallback path that is the difference between one core and eight — between slow and
+            unusable.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="3" aria-labelledby="s14">
+        <div class="slide__inner">
+          <p class="eyebrow">What I was sure it would break</p>
+          <h2 class="display" id="s14">The 336 MB fetch. It didn't.</h2>
+          <p class="lede lede--wide">
+            <code>require-corp</code> blocks cross-origin subresources that do not opt in. The whole
+            design depends on downloading a model from <code>huggingface.co</code>.
+          </p>
+          <div class="split">
+            <div class="split__half">
+              <p class="eyebrow">Why it is fine</p>
+              <p>
+                The CORP check runs for <b><code>no-cors</code></b> requests. A
+                <code>cors</code> request — the default for <code>fetch()</code> — that passes CORS
+                is not subject to it. A CORS success is already the stronger statement of consent.
+              </p>
+            </div>
+            <div class="split__half">
+              <p class="eyebrow">And the CDN agrees</p>
+              <pre class="code code--sm"><code>Access-Control-Allow-Origin: *
+Accept-Ranges: bytes</code></pre>
+              <p>
+                Plain <code>fetch()</code>. No proxy. And ranges mean an interrupted download
+                resumes.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-act="3" aria-labelledby="s15">
+        <div class="slide__inner">
+          <p class="eyebrow">What actually broke</p>
+          <h2 class="display" id="s15">Fonts, and the choice of host.</h2>
+          <div class="cards">
+            <div class="card">
+              <p class="card__k">Google Fonts, dead</p>
+              <p class="card__v">
+                Stylesheet and font requests from the CDN are
+                <code>no-cors</code>. Self-hosted through npm now — including on this deck.
+              </p>
+            </div>
+            <div class="card">
+              <p class="card__k">GitHub Pages, out</p>
+              <p class="card__v">
+                It cannot set response headers at all, so it cannot serve an isolated document, so
+                it cannot run threads. That one line chose the platform.
+              </p>
+            </div>
+          </div>
+          <p class="pull">
+            Isolation is a capability, never a prerequisite. Without it the app runs single-threaded
+            and says so, in those words.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="3" aria-labelledby="s16">
+        <div class="slide__inner">
+          <p class="eyebrow">And then the expensive one</p>
+          <h2 class="display" id="s16">A promise that never settled.</h2>
+          <p class="lede lede--wide">
+            <code>InferenceSession.create()</code> never resolved and never rejected. Idle worker,
+            healthy GPU, no CPU, no error, no timeout. Reported twice, as
+            <em>“preparing the model, for ever”</em>.
+          </p>
+          <pre class="code code--lg"><code>// how ORT's Emscripten build starts its thread pool
+new Worker(new URL(<b>import.meta.url</b>), { type: 'module' });</code></pre>
+          <p class="lede lede--wide">
+            <code>import.meta.url</code> is meant to be ORT's own glue. The default import condition
+            resolves to the <em>bundler</em> build, which has the glue embedded — so Rollup inlined
+            it into my worker.
+          </p>
+          <p class="pull pull--warn">
+            Every pthread re-executed the application worker. None ever reported ready. Creation
+            waited on all of them, for ever.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="3" aria-labelledby="s17">
+        <div class="slide__inner">
+          <p class="eyebrow">Why it hid for weeks</p>
+          <h2 class="display" id="s17">It needs threads to happen.</h2>
+          <table class="grid">
+            <tbody>
+              <tr>
+                <th>dev server</th>
+                <td class="grid__ok">fine</td>
+                <td>Vite does not bundle — <code>import.meta.url</code> still points at ORT</td>
+              </tr>
+              <tr>
+                <th>unit tests</th>
+                <td class="grid__ok">fine</td>
+                <td>no browser, no threads</td>
+              </tr>
+              <tr>
+                <th>isolated ORT probe</th>
+                <td class="grid__ok">fine</td>
+                <td>nothing bundled ORT</td>
+              </tr>
+              <tr class="grid__bad">
+                <th>production, isolated</th>
+                <td>hangs for ever</td>
+                <td>bundled glue + more than one thread</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="pull">
+            Cross-origin isolation gave me threads. The threads found a packaging bug that had been
+            sitting there the whole time.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="3" aria-labelledby="s18">
+        <div class="slide__inner">
+          <p class="eyebrow">The fix is one line. The lesson is not.</p>
+          <h2 class="display" id="s18">Every source file read correctly.</h2>
+          <pre
+            class="code"
+          ><code>// vite.config.ts — resolve ORT's extern-wasm build, not the bundled one
+resolve: { conditions: ['<b>onnxruntime-web-use-extern-wasm</b>', 'module', 'browser'] }</code></pre>
+          <p class="lede lede--wide">
+            Nothing in <code>src/</code> was wrong. Bundling changed what
+            <code>import.meta.url</code> <em>meant</em>. So the guard runs against the built output,
+            in the same command I already run:
+          </p>
+          <pre
+            class="code code--sm"
+          ><code>✗ dist/assets/engine.worker-B1cP.js contains ORT's pthread bootstrap</code></pre>
+          <p class="pull">
+            If your app depends on module identity, worker boot or file layout, the only meaningful
+            test runs against <code>dist/</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ═══ ACT 5 · GUITAR ═════════════════════════════════════════════ -->
+
+      <section class="slide" data-act="4" aria-labelledby="s19">
+        <div class="slide__inner">
+          <p class="eyebrow">Three things I was sure of · one</p>
+          <h2 class="display" id="s19">Leave graph optimisation on.</h2>
+          <div class="bars" data-bars>
+            <div class="bars__row">
+              <span class="bars__k">all <em>(default)</em></span
+              ><span class="bars__t"><i style="--w: 100%"></i></span
+              ><span class="bars__v">8560 ms</span>
+            </div>
+            <div class="bars__row">
+              <span class="bars__k">basic</span><span class="bars__t"><i style="--w: 64%"></i></span
+              ><span class="bars__v">5510 ms</span>
+            </div>
+            <div class="bars__row">
+              <span class="bars__k">extended</span
+              ><span class="bars__t"><i style="--w: 53%"></i></span
+              ><span class="bars__v">4561 ms</span>
+            </div>
+            <div class="bars__row bars__row--win">
+              <span class="bars__k">disabled</span
+              ><span class="bars__t"><i style="--w: 31%"></i></span
+              ><span class="bars__v">2628 ms</span>
+            </div>
+          </div>
+          <p class="lede lede--wide">
+            Three times faster to start, and 12% faster per segment. Obvious in hindsight:
+            <b>the graph was exported for this provider.</b> There is nothing left to fuse, so the
+            optimiser costs time and buys nothing.
+          </p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="4" aria-labelledby="s20">
+        <div class="slide__inner">
+          <p class="eyebrow">Three things I was sure of · two</p>
+          <h2 class="display" id="s20">A warm-up run will move the cost somewhere visible.</h2>
+          <p class="lede lede--wide">
+            WebGPU defers shader compilation to first dispatch. Run one silent segment up front and
+            that cost lands in a phase the interface can explain. Sound reasoning.
+          </p>
+          <p class="bignum bignum--warn">+115 s</p>
+          <p class="pull">of pure waiting, and nothing measurable bought back.</p>
+        </div>
+      </section>
+
+      <section class="slide" data-act="4" aria-labelledby="s21">
+        <div class="slide__inner">
+          <p class="eyebrow">Three things I was sure of · three</p>
+          <h2 class="display" id="s21">The clicks were my crossfade.</h2>
+          <p class="lede lede--wide">
+            Solo a bass stem and you hear faint ticks, in time with the drums. A chunk boundary
+            every four seconds. Ticks that sound periodic. Of course it is the seam. I went at that
+            crossfade for a long time.
+          </p>
+          <p class="pull">Then I measured it: where do the forty loudest clicks actually land?</p>
+          <table class="grid grid--data">
+            <thead>
+              <tr>
+                <th>stem</th>
+                <th>clicks on a top-1% drum onset</th>
+                <th>expected by chance</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>bass</th>
+                <td><b>10 / 40</b></td>
+                <td>0.4</td>
+              </tr>
+              <tr>
+                <th>piano</th>
+                <td><b>21 / 40</b></td>
+                <td>0.4</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="lede">Twenty-five and fifty-three times the chance rate.</p>
+        </div>
+      </section>
+
+      <section class="slide slide--figure" data-act="4" aria-labelledby="s22">
+        <div class="slide__inner">
+          <p class="eyebrow">What a tick actually is</p>
+          <h2 class="display display--lg" id="s22">
+            A drum hit the model filed under the wrong instrument.
+          </h2>
+          <p class="lede lede--wide">
+            95% of its energy sits below 500 Hz. It is a kick, occupying exactly the range the bass
+            is there for. There is no band you can remove that contains the tick and not the
+            instrument.
+          </p>
+          <div class="verdict">
+            <p class="verdict__k">My crossfade, the thing I was certain was wrong</p>
+            <p class="verdict__v">within <b>0.10 dB</b> of the best shape available</p>
+          </div>
+          <p class="pull">
+            It is not noise on top of a clean signal. It is the model's honest opinion, at
+            46-millisecond resolution, that some of that transient belonged there. So the app ships
+            no de-clicker — and a paragraph explaining why.
+          </p>
+        </div>
+      </section>
+
+      <!-- ═══ ACT 6 · PIANO ══════════════════════════════════════════════ -->
+
+      <section class="slide slide--end" data-act="5" aria-labelledby="s23">
+        <div class="slide__inner">
+          <p class="eyebrow">Take the record apart</p>
+          <h2 class="display display--xl" id="s23">
+            A couple of years ago this needed a data centre.
+          </h2>
+          <p class="lede lede--wide">
+            Now it takes a laptop and a browser tab, and the audio never leaves the room. That gap —
+            not any one model — is the story of Web AI.
+          </p>
+          <p class="url"><a href="https://stemina.bpmtech.no">stemina.bpmtech.no</a></p>
+          <p class="sendoff">
+            Go and take something apart. There has never been a better time to be curious in a
+            browser tab.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <script src="deck.js"></script>
+  </body>
+</html>

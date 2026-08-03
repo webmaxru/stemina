@@ -200,6 +200,23 @@ Things that cost time to discover:
   local server. A `NO_COI=1` switch that drops the isolation headers is the
   cheapest way to force single-threaded ORT and test thread-related theories
   without rebuilding.
+- **`serve.mjs` needs a MIME type for every extension it will ever serve.** It
+  had none for `.css`, and Chrome refuses a stylesheet whose type is not
+  `text/css` in standards mode — **with nothing in the console**. The page
+  renders completely unstyled and looks like a CSS authoring failure. This
+  applied to `serve.mjs dist` too, so it was a latent bug in the harness, not a
+  quirk of the thing being served. Fixed; check the map before adding an asset
+  kind.
+- **`Runtime.evaluate` with `userGesture: true` grants user activation**, which
+  is how you start an `AudioContext` in a headless run. `element.click()` from
+  an ordinary evaluate does not resume a suspended context.
+- Headless `--screenshot=` needs an **absolute path with forward slashes**; a
+  relative Windows path silently writes nothing. The "N bytes written to file"
+  confirmation goes to **stderr**.
+- The Playwright Chromium on this machine is at
+  `%LOCALAPPDATA%\ms-playwright\chromium-1194\chrome-win\chrome.exe` — glob for
+  `chromium-*/chrome-win*/chrome.exe` rather than hardcoding, the build number
+  and the `chrome-win` / `chrome-win64` folder name both vary by install.
 
 ### Auditing the layout at phone sizes
 
@@ -938,3 +955,59 @@ and `git checkout --` the rest.
 so the loading screen — normally unreachable without the 700 MB model and a
 GPU — can be inspected headlessly. `&open=1` expands the panel, `&stage=` and
 `&silent=` set the clocks.
+
+## The build story and the talk deck
+
+`docs/build-story.md` is the long-form account of the whole project — what
+broke, what measurement reversed, and what is still unverified. Everything in it
+is a checkable number or a file in this repo; do not add a figure to it that has
+not been measured on real hardware.
+
+`public/talk/` is the conference deck built from that article: 23 slides in six
+acts, dependency-free, served at `/talk/`. Each constraint below is load-bearing.
+
+- **Classic script, no ES modules, relative paths only.** ES modules do not load
+  from `file://`, and the deck must open from a USB stick on a conference laptop
+  with no network. `eslint.config.js` has a `public/**/*.js` block that sets
+  `sourceType: 'script'` for exactly this reason — do not "modernise" it.
+- **Fonts are self-hosted in `public/talk/fonts/`**, copied from
+  `node_modules/@fontsource/*/files/`. The origin sends `COEP: require-corp`,
+  which blocks font CDNs outright — the same reason `src/main.tsx` imports
+  `@fontsource` packages instead of using a `<link>`.
+- **`/talk/*` must be registered in three places** or it silently half-works:
+  `navigationFallback.exclude` (or Static Web Apps answers every deck path with
+  `index.html` and a 200), the `/talk/fonts/*` cache route, and the `TALK_FILES`
+  block in `scripts/check-isolation.mjs`, which asserts all seven files reach
+  `dist/`, that no font-CDN URL appears in the HTML, and that no
+  `type="module"` script slipped in.
+- **The six acts are the six stems, in the model's own output order** — bass,
+  drums, other, vocals, guitar, piano. `ACTS` in `deck.js` is the single source
+  of act names and colours; the rail caption states the mapping so it reads as a
+  fact about the system rather than decoration.
+- **`--live` (the record-lamp orange) is reserved for the moments the project
+  was wrong** — the `re ** 2 + im ** 2` wall, the pthread deadlock, the +115 s
+  warm-up. Using it anywhere else costs the deck its one signal.
+- **Space is bound twice on the hero**, by the deck and by the Play button. The
+  deck's key handler bails on `event.target.closest('button, a, input')`. This
+  is the same bug the app already shipped once with `Studio` and `SliceStage`.
+- **Gain changes use `setTargetAtTime(..., 0.012)`**, never a jump. A step is a
+  click — the same reason slice cuts are tapered.
+- The transport is **not resumable**: a Web Audio source cannot restart after
+  `stop()`, so `play()` rebuilds all six voices from zero. The button therefore
+  says **Stop**, not Pause. A probe that expects "Pause" is wrong, not the deck.
+- `.test/deck/shoot.mjs` screenshots any slide by hash (`#12` addresses slide
+  12, which is a real presenter feature and not only a test hook).
+  `.test/deck/audio.mjs` drives Play, solo and the playhead over CDP — headless
+  screenshots cannot click, and eleven checks there are the only proof the
+  signature element works.
+- **The hero is the one slide that does not fit 1280x720**, a common projector
+  mode. It has a `@media (max-height: 820px)` block of its own. Every other
+  slide clears 720 px with room, so do not make that rule global.
+
+### CSS specificity bites hardest in a single stylesheet
+
+`.code code b { color: var(--bone) }` silently beat a new `.formula` class on
+the one line a slide existed for, and the slide rendered in bone rather than the
+accent. In a file with no modules and no hashing, a new class must out-specify
+every descendant selector that already reaches the same element. Screenshot
+after adding one.

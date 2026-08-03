@@ -6,6 +6,7 @@
     "exclude": [
       "/assets/*",
       "/ort/*",
+      "/talk/*",
       "/*.svg",
       "/*.wasm",
       "/*.png",
@@ -36,6 +37,12 @@
       }
     },
     {
+      "route": "/talk/fonts/*",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable"
+      }
+    },
+    {
       "route": "/*.{png,ico,svg}",
       "headers": {
         "Cache-Control": "public, max-age=604800"
@@ -56,6 +63,7 @@
   ],
   "mimeTypes": {
     ".wasm": "application/wasm",
+    ".css": "text/css; charset=utf-8",
     ".mjs": "text/javascript",
     ".json": "application/json",
     ".svg": "image/svg+xml",

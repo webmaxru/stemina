@@ -108,6 +108,43 @@ for (const [file, glob] of Object.entries(DISCOVERY_FILES)) {
 }
 notes.push(`${Object.keys(DISCOVERY_FILES).length} discovery files present and fallback-excluded`);
 
+/**
+ * The talk deck is plain static files under `public/talk/`, with no build step
+ * and no bundler to notice when one goes missing. Its fonts are self-hosted for
+ * the same reason the app's are: COEP blocks a font CDN outright. And the same
+ * fallback trap applies — without `/talk/*` in the exclusion list, every one of
+ * these paths would be answered with `index.html` and a 200.
+ */
+const TALK_FILES = [
+  'talk/index.html',
+  'talk/deck.css',
+  'talk/deck.js',
+  'talk/fonts/saira-condensed-700.woff2',
+  'talk/fonts/plex-sans-400.woff2',
+  'talk/fonts/plex-mono-400.woff2',
+  'talk/fonts/plex-mono-500.woff2',
+];
+
+if (!excluded.includes('/talk/*')) {
+  failures.push(
+    'staticwebapp.config.json: /talk/* is not excluded from the SPA fallback, so the ' +
+      'deck and its fonts would each be served as index.html with a 200',
+  );
+}
+const missingTalk = TALK_FILES.filter((file) => !existsSync(`dist/${file}`));
+if (missingTalk.length > 0) {
+  failures.push(`talk deck is incomplete in dist/: missing ${missingTalk.join(', ')}`);
+} else {
+  const deck = await readFile('dist/talk/index.html', 'utf8');
+  if (/https:\/\/fonts\.googleapis\.com|https:\/\/fonts\.gstatic\.com/.test(deck)) {
+    failures.push('talk/index.html loads fonts from a CDN, which COEP: require-corp blocks');
+  }
+  if (/<script[^>]+type="module"/.test(deck)) {
+    failures.push('talk/index.html uses an ES module, which will not open over file://');
+  }
+  notes.push(`talk deck present (${TALK_FILES.length} files, fonts self-hosted)`);
+}
+
 const manifest = existsSync('dist/site.webmanifest')
   ? JSON.parse(await readFile('dist/site.webmanifest', 'utf8'))
   : {};
