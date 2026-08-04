@@ -482,11 +482,11 @@ omission. Every stage after the model is reconstruction; every coefficient is
 fixed; none depends on the content. What the graph emits is what you download, to
 within −120 dBFS at the exact geometry the app ships.
 
-The honest advice is in the README instead: play the stems together and the drums
-stem covers the click exactly, because it is a drum. Start from the best source
-you have. And where a single click is ruining a take, cut it out on the slice
-bench — which is the surgical version, and the only one that knows which click you
-meant.
+The honest advice is in [Ticks and hiss](audio-artifacts.md) instead: play the
+stems together and the drums stem covers the click exactly, because it is a
+drum. Start from the best source you have. And where a single click is ruining a
+take, cut it out on the slice bench — which is the surgical version, and the only
+one that knows which click you meant.
 
 ---
 

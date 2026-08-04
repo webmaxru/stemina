@@ -1,0 +1,104 @@
+# Using Stemina
+
+Everything the app does, in the order you meet it. Nothing here needs an
+account, a plugin or a network connection after the first run.
+
+## The run
+
+1. **Open a file.** Drag it in or pick it. It is decoded and resampled to
+   44.1 kHz stereo in a worker — MP3, WAV, FLAC, M4A and OGG all work.
+2. **Wait for the model, once.** 336 MB is fetched from Hugging Face and kept
+   in the Origin Private File System. Interrupted downloads resume where they
+   stopped. Every later run starts from disk.
+3. **Separate.** The track is cut into four-second segments. Each becomes a
+   complex spectrogram, goes through the model, and is turned back into audio.
+   Neighbouring segments are cross-faded so the joins are inaudible.
+4. **Listen.** Six stems on one clock, with solo, mute, gain and a scrubbable
+   transport.
+5. **Cut samples.** Zoom into any stem, drag out a region, and turn it into its
+   own file.
+6. **Export.** WAV (16-bit or float), FLAC, MP3, or the lot as a ZIP.
+
+The result stays on the device. Finished separations are listed on the opening
+screen and reopen in about a second without re-running the model. The three
+most recent are kept; older ones are deleted to protect the storage quota.
+
+## Configure
+
+**Model variant.** fp16 (336 MB) is the default and is what has been profiled.
+fp32 (669 MB) exists for devices whose driver dislikes half precision.
+
+**Stem selection.** The graph always emits all six stems, so deselecting one
+saves inverse-transform time, memory and encoding — **not** GPU time. The UI
+says exactly that rather than implying a speed-up that will not happen.
+
+**Overlap.** How much neighbouring segments share, from 0 % to 50 %. Raising it
+buys roughly a decibel off broadband hiss and costs proportionally more time.
+It does not reduce ticks; see [Ticks and hiss](audio-artifacts.md).
+
+## The Mix bench
+
+The whole track on one clock. Six lanes, each with its own colour, a waveform
+drawn from precomputed peaks, and solo / mute / gain. Space plays and pauses,
+arrows scrub, `Home` returns to the start.
+
+## The Slice bench
+
+One stem, up close. Arm a stem by clicking its name; it grows and gains a level
+grid.
+
+| Action                  | How                                                |
+| ----------------------- | -------------------------------------------------- |
+| Select a region         | Drag across the lane, or grab an existing boundary |
+| Zoom about the cursor   | `⌘` / `Ctrl` + wheel                               |
+| Frame the selection     | `Fit`                                              |
+| Back to the whole track | `All`                                              |
+| Audition                | `Space`                                            |
+| Cut                     | `Enter`                                            |
+| Clear                   | `Escape`                                           |
+
+Boundaries can also be typed to the millisecond, for when a pointer is not
+precise enough.
+
+Two details do the real work:
+
+- **Edge fade.** Cutting mid-waveform leaves a step, and a step is a click. Both
+  ends get a raised-cosine taper — 4 ms by default — and the curve is drawn on
+  the waveform itself, so what you see is what the sample will sound like.
+- **Zero-crossing snap.** Boundaries settle on the nearest zero crossing when
+  the pointer is released, which leaves the taper almost nothing to do.
+
+Cuts land in the sample bin as **regions, not audio**: a cut is a stem plus two
+timestamps, so a bin full of them costs about a hundred bytes each and the file
+is built at the moment you save it. Rename, audition, save individually, or take
+the lot as a ZIP in any format the browser can encode.
+
+## Export formats
+
+The format picker is gated by what the browser actually reports it can encode,
+rather than by a hard-coded list, so an unsupported format is explained instead
+of silently missing.
+
+| Format             | Notes                                             |
+| ------------------ | ------------------------------------------------- |
+| WAV · 16-bit       | Universal. The safe default for a sampler.        |
+| WAV · 32-bit float | Lossless at the engine's own precision.           |
+| FLAC               | Lossless, roughly half the size.                  |
+| MP3 · 320 kbps     | Lossy, for sharing rather than editing.           |
+| ZIP                | Every selected stem, stored rather than deflated. |
+
+Audio is incompressible, so the ZIP stores rather than deflates and streams
+entry by entry — a thirty-minute six-stem archive never sits in memory whole.
+
+## Keyboard
+
+Both benches are fully operable from the keyboard, focus is always visible, and
+progress is announced through `aria-live`. `prefers-reduced-motion` is honoured
+throughout.
+
+## Related
+
+- [Ticks and hiss in a soloed stem](audio-artifacts.md) — what they are and why
+  no filter removes them
+- [When the model looks stuck](troubleshooting.md)
+- [Phones and tablets](mobile.md)
