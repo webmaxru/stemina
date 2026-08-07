@@ -22,6 +22,7 @@
   --bone: #ede6da;
   --bone-dim: #a99f92;
   --bone-faint: #756c62;
+  --beat-line: rgba(237, 230, 218, 0.16);
 
   /* The record lamp. Running state, and destructive actions. Nothing else. */
   --live: #ff4d14;
@@ -88,6 +89,7 @@
   --bone: #211d19;
   --bone-dim: #5f574e;
   --bone-faint: #847a6e;
+  --beat-line: rgba(33, 29, 25, 0.2);
   --live: #b52b00;
   --live-sunk: #f2c8b9;
   --primary-hover-ink: #211d19;
@@ -105,6 +107,7 @@
   --bone: #f5eaff;
   --bone-dim: #c5acd9;
   --bone-faint: #9275aa;
+  --beat-line: rgba(245, 234, 255, 0.16);
   --live: #ff4da6;
   --live-sunk: #591343;
   --primary-hover-ink: #100b1d;

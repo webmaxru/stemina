@@ -33,6 +33,9 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
 - Theme contrast needs separate foreground tokens for primary and danger hover
   states. Reusing `--ink` or `--bone` across light and dark surfaces can pass
   visually in the dark theme while failing WCAG in the light theme.
+- Beat guides are drawn on both Mix and Slice screens. Keep them on the shared
+  `--beat-line` token; a hardcoded light rgba color disappears on light
+  surfaces.
 
 ## Gotchas found the hard way
 
@@ -411,6 +414,8 @@ Traps, all of which cost time here:
   and the debris of a crashed one are indistinguishable. `begin()` therefore
   writes `started.json` with a timestamp, and `pruneSavedSessions()` only
   deletes an unfinished directory once that timestamp is over six hours old.
+  Finished projects are not capped; they remain available until explicitly
+  deleted or the browser's origin storage quota requires space.
   Without this, opening a second tab deletes the first tab's output mid-write.
 - **The sink is now used for every run, not just long ones.** The old
   five-minute `MEMORY_SINK_SAMPLE_LIMIT` meant most songs never persisted,

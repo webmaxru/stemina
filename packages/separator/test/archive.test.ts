@@ -255,6 +255,18 @@ describe('session archive', () => {
     expect(dirs?.has('run-dead')).toBe(false);
   });
 
+  it('keeps every finished session during normal cleanup', async () => {
+    await writeSession('run-1', 'One.mp3');
+    await writeSession('run-2', 'Two.mp3');
+    await writeSession('run-3', 'Three.mp3');
+    await writeSession('run-4', 'Four.mp3');
+
+    const removed = await pruneSavedSessions();
+
+    expect(removed).toBe(0);
+    expect(await listSavedSessions()).toHaveLength(4);
+  });
+
   it('deletes a session on request', async () => {
     await writeSession('run-a', 'Take Five.mp3');
     await deleteSavedSession('run-a');

@@ -53,7 +53,18 @@ export function Studio() {
   const detectBpm = useSession((state) => state.detectBpm);
 
   const player = usePlayer();
-  const { currentTime, duration, playing, loading, soloed, muted, gains, masterGain } = player;
+  const {
+    currentTime,
+    duration,
+    playing,
+    loading,
+    soloed,
+    muted,
+    gains,
+    masterGain,
+    mode,
+    originalAvailable,
+  } = player;
 
   const [view, setView] = useState<'mix' | 'slice'>('mix');
 
@@ -169,6 +180,37 @@ export function Studio() {
         </span>
       </div>
 
+      {view === 'mix' && (
+        <div className={styles.sourceSwitch} role="group" aria-label="Playback source">
+          <span className={styles.sourceLabel}>Listen to</span>
+          <button
+            type="button"
+            className={styles.view}
+            aria-pressed={mode === 'mix'}
+            data-on={mode === 'mix'}
+            onClick={() => void player.setMode('mix')}
+          >
+            Separated mix
+          </button>
+          <button
+            type="button"
+            className={styles.view}
+            aria-pressed={mode === 'original'}
+            data-on={mode === 'original'}
+            disabled={!originalAvailable}
+            title={
+              originalAvailable ? undefined : 'Original audio is not available for this session'
+            }
+            onClick={() => void player.setMode('original')}
+          >
+            Original reference
+          </button>
+          {!originalAvailable && (
+            <span className={styles.viewNote}>Original audio was not saved with this session.</span>
+          )}
+        </div>
+      )}
+
       {view === 'slice' ? (
         <SliceStage />
       ) : (
@@ -201,6 +243,7 @@ export function Studio() {
                       aria-label={`Solo ${meta.label}`}
                       title={`Solo ${meta.label}`}
                       onClick={() => player.toggleSolo(stem.id)}
+                      disabled={mode !== 'mix'}
                     >
                       S
                     </button>
@@ -212,6 +255,7 @@ export function Studio() {
                       aria-label={`Mute ${meta.label}`}
                       title={`Mute ${meta.label}`}
                       onClick={() => player.toggleMute(stem.id)}
+                      disabled={mode !== 'mix'}
                     >
                       M
                     </button>

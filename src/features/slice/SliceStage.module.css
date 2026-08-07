@@ -231,7 +231,7 @@ button.rowHead:hover {
   top: 0;
   bottom: 0;
   width: 1px;
-  background: rgba(237, 230, 218, 0.13);
+  background: var(--beat-line);
 }
 
 .shade {

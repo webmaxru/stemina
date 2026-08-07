@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryStemSink, diagnostic, type StemId, type StemResult } from '@stemina/separator';
 import { App } from '../../src/App';
 import { useSession } from '../../src/state/sessionStore';
+import { usePlayer } from '../../src/state/playerStore';
 import { useSlice } from '../../src/state/sliceStore';
 import { useDiagnostics } from '../../src/state/diagnosticsStore';
 import { computePeaks } from '../../src/audio/peaks';
@@ -229,6 +230,29 @@ describe('App', () => {
     }
   });
 
+  it('offers the persisted original as a separate Mix playback source', async () => {
+    const { sink, stems } = await separated();
+    useSession.setState({
+      phase: 'complete',
+      ...decodedTrack(),
+      stems,
+      sink,
+      resultDevice: 'webgpu',
+      elapsedMs: 74_000,
+    });
+    await render();
+
+    const original = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Original reference'),
+    );
+    expect(original).toBeDefined();
+    expect(original?.disabled).toBe(false);
+    expect(original?.getAttribute('aria-pressed')).toBe('false');
+
+    await act(async () => original?.click());
+    expect(usePlayer.getState().mode).toBe('original');
+  });
+
   it('does not promise to keep the model when the device cannot cache it', async () => {
     useSession.setState({ phase: 'configuring', ...decodedTrack() });
     const html = await render();
@@ -263,7 +287,7 @@ describe('saved sessions', () => {
 
   it('says nothing at all when there is nothing saved', async () => {
     const html = await render();
-    expect(html).not.toContain('Still on this device');
+    expect(html).not.toContain('Stored projects');
   });
 
   it('offers a finished run back, with enough detail to recognise it', async () => {
@@ -273,7 +297,7 @@ describe('saved sessions', () => {
     });
 
     const html = document.body.innerHTML;
-    expect(html).toContain('Still on this device');
+    expect(html).toContain('Stored projects');
     expect(html).toContain('nightshift.mp3');
     expect(html).toContain('3:34');
     expect(html).toContain('6 stems');
@@ -298,7 +322,7 @@ describe('saved sessions', () => {
       useSession.setState({ phase: 'complete', ...decodedTrack(), stems, sink });
     });
     expect(document.body.innerHTML).toContain('Bass');
-    expect(document.body.innerHTML).not.toContain('Still on this device');
+    expect(document.body.innerHTML).not.toContain('Stored projects');
   });
 });
 

@@ -22,8 +22,8 @@ account, a plugin or a network connection after the first run.
 The result stays on the device. Finished separations include the original
 source file and any detected BPM grid, so they can be restored with the same
 beat tools after a reload. Finished separations are listed on the opening
-screen and reopen without re-running the model. The three most recent are kept;
-older ones are deleted to protect the storage quota.
+screen and reopen without re-running the model. They remain available until
+you delete them or the browser's origin storage quota requires space.
 
 ## Configure
 

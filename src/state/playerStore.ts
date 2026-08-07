@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { StemId, StemResult, StemSink } from '@stemina/separator';
-import { StemPlayer } from '../audio/player';
+import { ReferencePlayer, StemPlayer } from '../audio/player';
+import type { DecodedAudio } from '../audio/decode';
 
 /**
  * Transport and mix state for the studio.
@@ -11,6 +12,8 @@ import { StemPlayer } from '../audio/player';
  */
 
 interface PlayerState {
+  readonly mode: 'mix' | 'original';
+  readonly originalAvailable: boolean;
   readonly ready: boolean;
   readonly playing: boolean;
   readonly currentTime: number;
@@ -21,8 +24,9 @@ interface PlayerState {
   readonly masterGain: number;
   readonly loading: boolean;
 
-  attach(stems: readonly StemResult[], sink: StemSink): void;
+  attach(stems: readonly StemResult[], sink: StemSink, original: DecodedAudio | null): void;
   detach(): void;
+  setMode(mode: 'mix' | 'original'): Promise<void>;
   toggle(): Promise<void>;
   seek(seconds: number): Promise<void>;
   skip(seconds: number): Promise<void>;
@@ -34,6 +38,7 @@ interface PlayerState {
 }
 
 let player: StemPlayer | null = null;
+let reference: ReferencePlayer | null = null;
 let raf = 0;
 
 /** A lane is audible when nothing is soloed and it is not muted. */
@@ -54,14 +59,17 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const startClock = (): void => {
     cancelAnimationFrame(raf);
     const step = (): void => {
-      if (!player) return;
-      set({ currentTime: player.currentTime, playing: player.isPlaying });
-      if (player.isPlaying) raf = requestAnimationFrame(step);
+      const active = get().mode === 'original' ? reference : player;
+      if (!active) return;
+      set({ currentTime: active.currentTime, playing: active.isPlaying });
+      if (active.isPlaying) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
   };
 
   return {
+    mode: 'mix',
+    originalAvailable: false,
     ready: false,
     playing: false,
     currentTime: 0,
@@ -72,12 +80,18 @@ export const usePlayer = create<PlayerState>((set, get) => {
     masterGain: 1,
     loading: false,
 
-    attach(stems, sink) {
+    attach(stems, sink, original) {
       void player?.dispose();
+      void reference?.dispose();
       player = new StemPlayer(stems, sink);
+      reference = original ? new ReferencePlayer(original.left, original.right, 44100) : null;
       player.onEnded = () => set({ playing: false, currentTime: player?.duration ?? 0 });
+      if (reference)
+        reference.onEnded = () => set({ playing: false, currentTime: reference?.duration ?? 0 });
 
       set({
+        mode: 'mix',
+        originalAvailable: reference !== null,
         ready: true,
         playing: false,
         currentTime: 0,
@@ -92,16 +106,52 @@ export const usePlayer = create<PlayerState>((set, get) => {
     detach() {
       cancelAnimationFrame(raf);
       void player?.dispose();
+      void reference?.dispose();
       player = null;
-      set({ ready: false, playing: false, currentTime: 0, duration: 0, loading: false });
+      reference = null;
+      set({
+        ready: false,
+        playing: false,
+        currentTime: 0,
+        duration: 0,
+        loading: false,
+        mode: 'mix',
+        originalAvailable: false,
+      });
+    },
+
+    async setMode(mode) {
+      if (mode === get().mode || !reference || !player) return;
+      const wasPlaying = get().playing;
+      const position = get().currentTime;
+      player.pause();
+      reference.pause();
+      set({
+        mode,
+        duration: mode === 'original' ? reference.duration : player.duration,
+        currentTime: Math.min(position, mode === 'original' ? reference.duration : player.duration),
+        playing: false,
+      });
+      if (wasPlaying) {
+        set({ loading: true });
+        try {
+          await (mode === 'original' ? reference : player).play(get().currentTime);
+          applyMix(get().soloed, get().muted);
+          set({ playing: true });
+          startClock();
+        } finally {
+          set({ loading: false });
+        }
+      }
     },
 
     async toggle() {
-      if (!player) return;
-      if (player.isPlaying) {
-        player.pause();
+      const active = get().mode === 'original' ? reference : player;
+      if (!active) return;
+      if (active.isPlaying) {
+        active.pause();
         cancelAnimationFrame(raf);
-        set({ playing: false, currentTime: player.currentTime });
+        set({ playing: false, currentTime: active.currentTime });
         return;
       }
 
@@ -109,9 +159,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
       // track is not instant. Say so rather than appearing to ignore the click.
       set({ loading: true });
       try {
-        await player.play();
+        await active.play();
         applyMix(get().soloed, get().muted);
-        player.setMasterGain(get().masterGain);
+        active.setMasterGain(get().masterGain);
         set({ playing: true });
         startClock();
       } finally {
@@ -120,10 +170,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     async seek(seconds) {
-      if (!player) return;
-      await player.seek(seconds);
-      set({ currentTime: player.currentTime, playing: player.isPlaying });
-      if (player.isPlaying) startClock();
+      const active = get().mode === 'original' ? reference : player;
+      if (!active) return;
+      await active.seek(seconds);
+      set({ currentTime: active.currentTime, playing: active.isPlaying });
+      if (active.isPlaying) startClock();
     },
 
     async skip(seconds) {
@@ -155,6 +206,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     setMasterGain(value) {
       set({ masterGain: value });
       player?.setMasterGain(value);
+      reference?.setMasterGain(value);
     },
 
     tick() {

@@ -1,4 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+const tokens = readFileSync(new URL('../../src/ui/tokens.css', import.meta.url), 'utf8');
+const waveform = readFileSync(new URL('../../src/audio/Waveform.tsx', import.meta.url), 'utf8');
+const sliceStyles = readFileSync(
+  new URL('../../src/features/slice/SliceStage.module.css', import.meta.url),
+  'utf8',
+);
 
 function relativeLuminance(hex: string): number {
   const channels = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
@@ -16,6 +24,21 @@ function contrast(foreground: string, background: string): number {
 }
 
 describe('theme contrast contracts', () => {
+  it('defines a subtle beat-line color for every theme surface', () => {
+    expect(tokens).toMatch(/--beat-line:\s*rgba\(237,\s*230,\s*218,\s*0\.16\)/);
+    expect(tokens).toMatch(
+      /:root\[data-theme='light'\][\s\S]*?--beat-line:\s*rgba\(33,\s*29,\s*25,\s*0\.2\)/,
+    );
+    expect(tokens).toMatch(
+      /:root\[data-theme='synthwave'\][\s\S]*?--beat-line:\s*rgba\(245,\s*234,\s*255,\s*0\.16\)/,
+    );
+  });
+
+  it('uses the shared beat-line token on both visualization screens', () => {
+    expect(waveform).toContain("getPropertyValue('--beat-line')");
+    expect(sliceStyles).toContain('background: var(--beat-line)');
+  });
+
   it('keeps primary button text readable in every state and theme', () => {
     const themes = [
       { name: 'dark', normalText: '#0c0a09', normalBackground: '#ede6da', hoverText: '#0c0a09' },

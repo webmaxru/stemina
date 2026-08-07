@@ -99,11 +99,16 @@ export function Waveform({
       context.fillStyle = `rgba(${current.color}, ${0.3 * alpha})`;
       context.fillRect(0, mid, w, 1);
 
+      const beatLine = getComputedStyle(document.documentElement)
+        .getPropertyValue('--beat-line')
+        .trim();
       for (let index = 0; index < current.beatSamples.length; index += current.markerStride) {
         const x = Math.round((current.beatSamples[index] / current.peaks.lengthSamples) * w) + 0.5;
         if (x >= 0 && x <= w) {
-          context.fillStyle = `rgba(237, 230, 218, ${current.dimmed ? 0.08 : 0.16})`;
+          context.globalAlpha = current.dimmed ? 0.5 : 1;
+          context.fillStyle = beatLine || 'rgba(237, 230, 218, 0.16)';
           context.fillRect(x, 0, 1, h);
+          context.globalAlpha = 1;
         }
       }
 

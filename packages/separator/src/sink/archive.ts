@@ -60,9 +60,6 @@ function isSourceAudio(value: unknown): value is SourceAudio {
   );
 }
 
-/** How many finished sessions to keep. Older ones are removed on startup. */
-const KEEP_SESSIONS = 3;
-
 /**
  * How long an unfinished directory is left alone before it counts as debris.
  *
@@ -282,16 +279,15 @@ export async function writeSampleBin(
 }
 
 /**
- * Drop everything but the most recent sessions.
+ * Remove unfinished session debris, and optionally trim finished sessions.
  *
- * Six stereo stems cost 48 bytes per input sample, so three five-minute tracks
- * is already about 1.9 GB. Keeping them indefinitely would fill the origin's
- * quota and start breaking the model cache, which is the one thing that must
- * survive.
+ * Finished sessions are retained by default so users can keep as many
+ * projects as their origin's storage quota allows. The optional `keep`
+ * argument remains available to callers that explicitly want to trim them.
  */
-export async function pruneSavedSessions(keep = KEEP_SESSIONS): Promise<number> {
+export async function pruneSavedSessions(keep?: number): Promise<number> {
   const sessions = await listSavedSessions();
-  const doomed = sessions.slice(keep);
+  const doomed = keep === undefined ? [] : sessions.slice(keep);
   for (const session of doomed) await deleteSavedSession(session.id);
 
   const known = new Set(sessions.map((session) => session.id));

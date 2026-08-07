@@ -208,3 +208,118 @@ export class StemPlayer {
     this.master = null;
   }
 }
+
+/** Playback of the decoded original track kept with a saved session. */
+export class ReferencePlayer {
+  private context: AudioContext | null = null;
+  private source: AudioBufferSourceNode | null = null;
+  private buffer: AudioBuffer | null = null;
+  private master: GainNode | null = null;
+  private startedAt = 0;
+  private offset = 0;
+  private playing = false;
+
+  readonly duration: number;
+  readonly sampleRate: number;
+  onEnded: (() => void) | null = null;
+
+  constructor(
+    private readonly left: Float32Array,
+    private readonly right: Float32Array,
+    sampleRate: number,
+  ) {
+    this.sampleRate = sampleRate;
+    this.duration = Math.min(left.length, right.length) / sampleRate;
+  }
+
+  private ensureContext(): AudioContext {
+    if (this.context) return this.context;
+    const context = new AudioContext({ sampleRate: this.sampleRate });
+    const master = context.createGain();
+    master.gain.value = 1;
+    master.connect(context.destination);
+    this.master = master;
+    this.context = context;
+    this.buffer = context.createBuffer(2, this.left.length, this.sampleRate);
+    this.buffer.getChannelData(0).set(this.left);
+    this.buffer.getChannelData(1).set(this.right);
+    return context;
+  }
+
+  get currentTime(): number {
+    if (!this.playing || !this.context) return this.offset;
+    return Math.min(this.duration, this.offset + (this.context.currentTime - this.startedAt));
+  }
+
+  get isPlaying(): boolean {
+    return this.playing;
+  }
+
+  async play(from?: number): Promise<void> {
+    const context = this.ensureContext();
+    if (context.state === 'suspended') await context.resume();
+    this.stop(false);
+    this.offset = Math.max(0, Math.min(this.duration, from ?? this.offset));
+    if (this.offset >= this.duration) this.offset = 0;
+
+    const source = context.createBufferSource();
+    source.buffer = this.buffer;
+    const master = this.master;
+    if (!master) return;
+    source.connect(master);
+    const startTime = context.currentTime + 0.02;
+    this.startedAt = startTime;
+    this.playing = true;
+    this.source = source;
+    source.onended = () => {
+      if (this.source !== source) return;
+      this.source = null;
+      this.playing = false;
+      this.offset = this.duration;
+      this.onEnded?.();
+    };
+    source.start(startTime, this.offset);
+  }
+
+  pause(): void {
+    if (!this.playing) return;
+    this.offset = this.currentTime;
+    this.stop(false);
+  }
+
+  async seek(seconds: number): Promise<void> {
+    const clamped = Math.max(0, Math.min(this.duration, seconds));
+    if (this.playing) await this.play(clamped);
+    else this.offset = clamped;
+  }
+
+  setMasterGain(value: number): void {
+    if (this.master && this.context) {
+      this.master.gain.setTargetAtTime(value, this.context.currentTime, 0.01);
+    }
+  }
+
+  private stop(resetOffset: boolean): void {
+    const source = this.source;
+    this.source = null;
+    this.playing = false;
+    if (source) {
+      source.onended = null;
+      try {
+        source.stop();
+      } catch {
+        // Already stopped.
+      }
+      source.disconnect();
+    }
+    if (resetOffset) this.offset = 0;
+  }
+
+  async dispose(): Promise<void> {
+    this.stop(true);
+    this.buffer = null;
+    await this.context?.close();
+    this.context = null;
+    this.master = null;
+  }
+}

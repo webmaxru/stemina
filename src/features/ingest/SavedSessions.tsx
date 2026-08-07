@@ -5,7 +5,7 @@ import { formatBytes, formatDuration } from '../../ui/format';
 import styles from './SavedSessions.module.css';
 
 /**
- * Separations still sitting on this device.
+ * Stored separations available on this device.
  *
  * The stems were streamed to the origin private file system while they were
  * being made, so reopening one costs a manifest and a few peak envelopes
@@ -64,7 +64,7 @@ export function SavedSessions() {
   return (
     <section className={styles.panel} aria-labelledby="saved-heading">
       <h2 id="saved-heading" className={`eyebrow ${styles.heading}`}>
-        Still on this device
+        Stored projects
       </h2>
       <ul className={styles.list}>
         {sessions.map((session) => (

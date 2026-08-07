@@ -88,7 +88,8 @@ function AppSurface() {
   const detach = usePlayer((state) => state.detach);
 
   useEffect(() => {
-    if (phase === 'complete' && sink && stems.length > 0) attach(stems, sink);
+    if (phase === 'complete' && sink && stems.length > 0)
+      attach(stems, sink, useSession.getState().audio);
     else if (phase !== 'complete') {
       detach();
       disposeClipPlayer();

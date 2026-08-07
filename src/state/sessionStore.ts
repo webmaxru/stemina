@@ -145,7 +145,8 @@ let carriedNotice: string | null = null;
  *
  * A completed run's stems are the whole point of the archive, and they cost
  * minutes of GPU time to produce, so replacing them in the UI must not delete
- * them from disk — `pruneSavedSessions` enforces the ceiling instead. An
+ * them from disk — `pruneSavedSessions` only removes unfinished debris by
+ * default. An
  * interrupted run has no manifest and nothing will ever restore it, so it is
  * deleted immediately rather than left for the next visit to sweep up.
  */
