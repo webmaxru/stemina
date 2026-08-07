@@ -37,6 +37,18 @@ Then add the deployment token as a repository secret and let
 ample: the app is 31 MB and the 336 MB model comes from Hugging Face's CDN, not
 from the host.
 
+## Deploy after every change
+
+Every code or documentation change intended for users must be committed and
+pushed to `main`. The `Verify` and `Deploy` workflows run automatically on
+every push; wait for both to succeed before considering the change released.
+After deployment, verify the live origin and its isolation headers:
+
+```sh
+gh run list --repo webmaxru/stemina --branch main --limit 2
+curl -sSI https://yellow-bush-0458c3e03.7.azurestaticapps.net/
+```
+
 `Azure/static-web-apps-deploy@v1` accepts `skip_app_build` but there is no
 `skip_api_build`. The way to say "there is no backend" is `api_location: ''`.
 The action does not fail on unknown inputs, so a typo there is invisible unless
