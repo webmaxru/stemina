@@ -61,12 +61,7 @@ describe('theme contrast contracts', () => {
     const themes = [
       { name: 'dark', normalText: '#0c0a09', normalBackground: '#ede6da', hoverText: '#0c0a09' },
       { name: 'light', normalText: '#f4f1eb', normalBackground: '#211d19', hoverText: '#211d19' },
-      {
-        name: 'synthwave',
-        normalText: '#100b1d',
-        normalBackground: '#f5eaff',
-        hoverText: '#100b1d',
-      },
+      { name: 'synthwave', normalText: '#100b1d', normalBackground: '#f5eaff', hoverText: '#100b1d' },
     ];
 
     for (const theme of themes) {
@@ -74,10 +69,9 @@ describe('theme contrast contracts', () => {
         contrast(theme.normalText, theme.normalBackground),
         `${theme.name} primary`,
       ).toBeGreaterThanOrEqual(4.5);
-      expect(
-        contrast(theme.hoverText, '#ffffff'),
-        `${theme.name} primary hover`,
-      ).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme.hoverText, '#ffffff'), `${theme.name} primary hover`).toBeGreaterThanOrEqual(
+        4.5,
+      );
     }
   });
 
