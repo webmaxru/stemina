@@ -45,6 +45,13 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
 
 ## Gotchas found the hard way
 
+### Footer attribution links
+
+- Validate footer destinations with a normal `GET`, not only `HEAD`: Hugging Face
+  may reject `HEAD` for a page that is otherwise reachable. The original
+  `jarredou/BS-ROFO-SW-Fixed` page currently returns an authentication response,
+  so the footer points to the public checkpoint configuration mirror instead.
+
 ### The model
 
 - **The 176,400-sample trace length is rigid.** BS-RoFormer caches rotary

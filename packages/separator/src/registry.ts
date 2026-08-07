@@ -67,8 +67,8 @@ export const BS_ROFORMER_SW_6STEM: ModelContract = {
       url: 'https://github.com/ZFTurbo/Music-Source-Separation-Training',
     },
     checkpoint: {
-      name: 'jarredou/BS-ROFO-SW-Fixed',
-      url: 'https://huggingface.co/jarredou/BS-ROFO-SW-Fixed',
+      name: 'BS-RoFormer checkpoint config',
+      url: 'https://huggingface.co/ChanTrail/BS-RoFormer/blob/main/BS-Rofo-SW-Fixed.yaml',
       note: 'Rehosted without a stated licence; the rehoster was not involved in training and has no provenance information.',
     },
     onnxExport: {
