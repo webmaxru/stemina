@@ -40,7 +40,10 @@ It does not reduce ticks; see [Ticks and hiss](audio-artifacts.md).
 
 The whole track on one clock. Six lanes, each with its own colour, a waveform
 drawn from precomputed peaks, and solo / mute / gain. Space plays and pauses,
-arrows scrub, `Home` returns to the start.
+arrows scrub, `Home` returns to the start. Use **Detect BPM** to analyze the
+decoded track locally. Once detected, a sparse beat grid is drawn across the
+lanes; the guide uses every fourth, eighth or sixteenth beat depending on
+track length so it stays readable.
 
 ## The Slice bench
 
@@ -67,6 +70,10 @@ Two details do the real work:
   the waveform itself, so what you see is what the sample will sound like.
 - **Zero-crossing snap.** Boundaries settle on the nearest zero crossing when
   the pointer is released, which leaves the taper almost nothing to do.
+- **Beat snap.** After BPM detection, enable **Snap to beats** to settle both
+  selection edges on the nearest beat. Beat detection currently uses one
+  stable tempo for the track; variable-tempo material keeps the detected global
+  grid rather than pretending its tempo is constant locally.
 
 Cuts land in the sample bin as **regions, not audio**: a cut is a stem plus two
 timestamps, so a bin full of them costs about a hundred bytes each and the file

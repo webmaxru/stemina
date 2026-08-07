@@ -20,6 +20,8 @@ export interface WaveformProps {
   /** Playhead position, 0 to 1. Negative hides it. */
   readonly playhead?: number;
   readonly dimmed?: boolean;
+  readonly beatSamples?: readonly number[];
+  readonly markerStride?: number;
   readonly className?: string;
   readonly onScrub?: (fraction: number) => void;
   readonly label?: string;
@@ -31,17 +33,19 @@ export function Waveform({
   height = 64,
   playhead = -1,
   dimmed = false,
+  beatSamples = [],
+  markerStride = 4,
   className,
   onScrub,
   label,
 }: WaveformProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ peaks, color, playhead, dimmed });
+  const state = useRef({ peaks, color, playhead, dimmed, beatSamples, markerStride });
 
   // Written in an effect, not during render: the draw loop reads this through a
   // ref so playhead updates never re-render the tree.
   useEffect(() => {
-    state.current = { peaks, color, playhead, dimmed };
+    state.current = { peaks, color, playhead, dimmed, beatSamples, markerStride };
   });
 
   useEffect(() => {
@@ -94,6 +98,14 @@ export function Waveform({
       // A hairline at zero keeps quiet passages legible instead of blank.
       context.fillStyle = `rgba(${current.color}, ${0.3 * alpha})`;
       context.fillRect(0, mid, w, 1);
+
+      for (let index = 0; index < current.beatSamples.length; index += current.markerStride) {
+        const x = Math.round((current.beatSamples[index] / current.peaks.lengthSamples) * w) + 0.5;
+        if (x >= 0 && x <= w) {
+          context.fillStyle = `rgba(237, 230, 218, ${current.dimmed ? 0.08 : 0.16})`;
+          context.fillRect(x, 0, 1, h);
+        }
+      }
 
       if (current.playhead >= 0) {
         const x = Math.round(current.playhead * w) + 0.5;

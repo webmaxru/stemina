@@ -46,6 +46,11 @@ export function Studio() {
   const resultDevice = useSession((state) => state.resultDevice);
   const elapsedMs = useSession((state) => state.elapsedMs);
   const reset = useSession((state) => state.reset);
+  const audio = useSession((state) => state.audio);
+  const bpm = useSession((state) => state.bpm);
+  const bpmStatus = useSession((state) => state.bpmStatus);
+  const bpmError = useSession((state) => state.bpmError);
+  const detectBpm = useSession((state) => state.detectBpm);
 
   const player = usePlayer();
   const { currentTime, duration, playing, loading, soloed, muted, gains, masterGain } = player;
@@ -102,10 +107,30 @@ export function Studio() {
           <span className="eyebrow">Separated · {stems.length} stems</span>
           <h1 className={styles.title}>{track?.name ?? 'Your track'}</h1>
         </div>
-        <Button variant="quiet" size="sm" onClick={reset}>
-          Separate another track
-        </Button>
+        <div className={styles.headActions}>
+          <Button
+            variant="quiet"
+            size="sm"
+            onClick={() => void detectBpm()}
+            disabled={!audio || bpmStatus === 'running'}
+          >
+            {bpmStatus === 'running'
+              ? 'Detecting BPM…'
+              : bpm
+                ? `BPM ${Math.round(bpm.bpm)}`
+                : 'Detect BPM'}
+          </Button>
+          <Button variant="quiet" size="sm" onClick={reset}>
+            Separate another track
+          </Button>
+        </div>
       </div>
+
+      {bpmError && (
+        <p className={styles.bpmError} role="alert">
+          {bpmError}
+        </p>
+      )}
 
       <FieldGrid>
         <Field label="Length">{formatDuration(duration)}</Field>
@@ -199,6 +224,9 @@ export function Studio() {
                       height={54}
                       playhead={playhead}
                       dimmed={!on}
+                      {...(bpm
+                        ? { beatSamples: bpm.beatSamples, markerStride: bpm.markerStride }
+                        : {})}
                       onScrub={(fraction) => void player.seek(fraction * duration)}
                       label={`${meta.label} — peak ${formatDecibels(stem.peakAmplitude)}. Click to move the playhead.`}
                     />

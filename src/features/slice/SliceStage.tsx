@@ -43,6 +43,7 @@ interface RawWindow {
 export function SliceStage() {
   const stems = useSession((state) => state.stems);
   const sink = useSession((state) => state.sink);
+  const bpm = useSession((state) => state.bpm);
 
   const syncTo = useSlice((state) => state.syncTo);
   const stemIndex = useSlice((state) => state.stemIndex);
@@ -50,6 +51,7 @@ export function SliceStage() {
   const selection = useSlice((state) => state.selection);
   const fadeMs = useSlice((state) => state.fadeMs);
   const snap = useSlice((state) => state.snap);
+  const snapToBeats = useSlice((state) => state.snapToBeats);
   const loop = useSlice((state) => state.loop);
   const previewing = useSlice((state) => state.previewing);
   const measured = useSlice((state) => state.measured);
@@ -68,6 +70,7 @@ export function SliceStage() {
     nudge,
     setFadeMs,
     setSnap,
+    setSnapToBeats,
     setLoop,
     selectAll,
     cut,
@@ -344,6 +347,17 @@ export function SliceStage() {
           Snap to zero crossings
         </label>
 
+        <label className={styles.check} title={bpm ? undefined : 'Detect BPM in the mix first'}>
+          <input
+            type="checkbox"
+            checked={snapToBeats}
+            disabled={!bpm}
+            onChange={(event) => setSnapToBeats(event.target.checked)}
+          />
+          Snap to beats
+          {bpm && <span className="mono">{Math.round(bpm.bpm)} BPM</span>}
+        </label>
+
         <label className={styles.fade}>
           <span className={styles.fadeLabel}>Edge fade</span>
           <input
@@ -397,6 +411,23 @@ export function SliceStage() {
               </div>
             );
           })}
+
+          {bpm && (
+            <div className={styles.beatGuides} aria-hidden="true">
+              {bpm.beatSamples.map((sample, index) => {
+                if (index % bpm.markerStride !== 0 || sample < view.start || sample > view.end) {
+                  return null;
+                }
+                return (
+                  <span
+                    key={sample}
+                    className={styles.beatGuide}
+                    style={{ left: `${((sample - view.start) / span) * 100}%` }}
+                  />
+                );
+              })}
+            </div>
+          )}
 
           <div
             ref={stackRef}

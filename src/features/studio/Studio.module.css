@@ -12,6 +12,18 @@
   flex-wrap: wrap;
 }
 
+.headActions {
+  display: flex;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.bpmError {
+  color: var(--live);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+
 .title {
   font-size: var(--text-2xl);
   line-height: 1;

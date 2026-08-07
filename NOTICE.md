@@ -53,6 +53,7 @@ Stemina ships the following at run time. Each retains its own licence.
 | [`onnxruntime-web`](https://github.com/microsoft/onnxruntime) | Model execution on WebGPU and WebAssembly | MIT |
 | [`mediabunny`](https://github.com/Vanilagy/mediabunny) | Audio decoding and every export format | MPL-2.0 |
 | [`fflate`](https://github.com/101arrowz/fflate) | ZIP archiving | MIT |
+| [`realtime-bpm-analyzer`](https://github.com/dlepaux/realtime-bpm-analyzer) | Client-side tempo analysis | Apache-2.0 |
 | [`react`](https://github.com/facebook/react) | User interface | MIT |
 | [`zustand`](https://github.com/pmndrs/zustand) | State management | MIT |
 

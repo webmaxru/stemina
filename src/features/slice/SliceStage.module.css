@@ -217,6 +217,23 @@ button.rowHead:hover {
   touch-action: none;
 }
 
+.beatGuides {
+  position: absolute;
+  left: var(--name-col);
+  right: 0;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.beatGuide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(237, 230, 218, 0.13);
+}
+
 .shade {
   position: absolute;
   top: 0;

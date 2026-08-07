@@ -16,6 +16,7 @@ import {
   type StemResult,
 } from '@stemina/separator';
 import { ClipPlayer } from '../audio/clipPlayer';
+import { snapRegionToBeats } from '../audio/bpm';
 import { useSession } from './sessionStore';
 
 /**
@@ -63,6 +64,7 @@ interface SliceState {
   readonly selection: Region | null;
   readonly fadeMs: number;
   readonly snap: boolean;
+  readonly snapToBeats: boolean;
   readonly loop: boolean;
   readonly samples: readonly Sample[];
   /** Sample id being auditioned, `'selection'`, or null. */
@@ -85,6 +87,7 @@ interface SliceState {
   selectAll(): void;
   setFadeMs(value: number): void;
   setSnap(value: boolean): void;
+  setSnapToBeats(value: boolean): void;
   setLoop(value: boolean): void;
   cut(): Promise<void>;
   renameSample(id: string, name: string): void;
@@ -189,6 +192,7 @@ export const useSlice = create<SliceState>((set, get) => {
     selection: null,
     fadeMs: DEFAULT_FADE_MS,
     snap: true,
+    snapToBeats: false,
     loop: true,
     samples: [],
     previewing: null,
@@ -213,6 +217,7 @@ export const useSlice = create<SliceState>((set, get) => {
         stemIndex: 0,
         view: { start: 0, end: length },
         selection: null,
+        snapToBeats: false,
         samples: [],
         previewing: null,
         busy: false,
@@ -294,8 +299,9 @@ export const useSlice = create<SliceState>((set, get) => {
      */
     async commitSelection(region) {
       const length = trackLength();
-      const { snap, stemIndex } = get();
+      const { snap, snapToBeats, stemIndex } = get();
       const sink = useSession.getState().sink;
+      const bpm = useSession.getState().bpm;
 
       let settled = clampRegion(region, length);
       if (regionLength(settled) < MIN_REGION_SAMPLES) {
@@ -304,7 +310,11 @@ export const useSlice = create<SliceState>((set, get) => {
       }
 
       try {
-        if (snap && sink) settled = await snapRegion(sink, stemIndex, settled, length);
+        if (snapToBeats && bpm) {
+          settled = snapRegionToBeats(settled, bpm, length);
+        } else if (snap && sink) {
+          settled = await snapRegion(sink, stemIndex, settled, length);
+        }
         set({ selection: settled });
 
         const measured = await measure(settled);
@@ -364,6 +374,12 @@ export const useSlice = create<SliceState>((set, get) => {
 
     setSnap(value) {
       set({ snap: value });
+    },
+
+    setSnapToBeats(value) {
+      set({ snapToBeats: value });
+      const { selection } = get();
+      if (value && selection) void get().commitSelection(selection);
     },
 
     setLoop(value) {

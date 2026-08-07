@@ -18,6 +18,7 @@ import {
 } from '@stemina/separator';
 import { decodeAudioFile, DecodeError, type DecodedAudio } from '../audio/decode';
 import { computePeaks, type PeakData } from '../audio/peaks';
+import { detectBpm as analyzeBpm, type BpmDetection } from '../audio/bpm';
 import { recordDiagnostic, useDiagnostics } from './diagnosticsStore';
 
 /**
@@ -57,6 +58,8 @@ export interface FailureInfo {
   readonly hint: string;
 }
 
+export type BpmStatus = 'idle' | 'running' | 'complete' | 'failed';
+
 interface SessionState {
   readonly phase: Phase;
   readonly track: TrackInfo | null;
@@ -76,6 +79,9 @@ interface SessionState {
   readonly sink: StemSink | null;
   readonly resultDevice: Device | null;
   readonly elapsedMs: number | null;
+  readonly bpm: BpmDetection | null;
+  readonly bpmStatus: BpmStatus;
+  readonly bpmError: string | null;
 
   readonly failure: FailureInfo | null;
 
@@ -98,6 +104,7 @@ interface SessionState {
   refreshSaved(): Promise<void>;
   restoreSession(id: string): Promise<void>;
   forgetSession(id: string): Promise<void>;
+  detectBpm(): Promise<void>;
 }
 
 const DEFAULT_SETTINGS: RunSettings = {
@@ -117,6 +124,7 @@ let activeDtype: ModelDtype | null = null;
 let activeDevice: Device | null = null;
 let activeDebug = false;
 let controller: AbortController | null = null;
+let bpmGeneration = 0;
 
 /**
  * A notice that must survive into the run it explains.
@@ -181,6 +189,9 @@ export const useSession = create<SessionState>((set, get) => ({
   sink: null,
   resultDevice: null,
   elapsedMs: null,
+  bpm: null,
+  bpmStatus: 'idle',
+  bpmError: null,
   failure: null,
   savedSessions: [],
 
@@ -220,6 +231,9 @@ export const useSession = create<SessionState>((set, get) => ({
       sink: restored.sink,
       resultDevice: null,
       elapsedMs: null,
+      bpm: null,
+      bpmStatus: 'idle',
+      bpmError: null,
       track: {
         name: restored.sourceName || 'Restored session',
         sizeBytes: 0,
@@ -237,6 +251,7 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   async selectFile(file) {
+    bpmGeneration++;
     controller?.abort();
     controller = new AbortController();
     const signal = controller.signal;
@@ -252,6 +267,9 @@ export const useSession = create<SessionState>((set, get) => ({
       progress: null,
       load: null,
       elapsedMs: null,
+      bpm: null,
+      bpmStatus: 'idle',
+      bpmError: null,
       fallbackNotice: null,
     });
 
@@ -293,6 +311,31 @@ export const useSession = create<SessionState>((set, get) => ({
 
   updateSettings(patch) {
     set({ settings: { ...get().settings, ...patch } });
+  },
+
+  async detectBpm() {
+    const audio = get().audio;
+    if (!audio) {
+      set({ bpmStatus: 'failed', bpmError: 'The original audio is no longer available.' });
+      return;
+    }
+
+    const generation = ++bpmGeneration;
+    set({ bpmStatus: 'running', bpmError: null });
+    try {
+      const bpm = await analyzeBpm(audio);
+      if (generation !== bpmGeneration) return;
+      set({ bpm, bpmStatus: 'complete', bpmError: null });
+      useDiagnostics.getState().note('info', 'BPM detected', {
+        bpm: bpm.bpm,
+        confidence: bpm.confidence,
+      });
+    } catch (error) {
+      if (generation !== bpmGeneration) return;
+      const message = error instanceof Error ? error.message : 'BPM detection failed.';
+      set({ bpmStatus: 'failed', bpmError: message });
+      useDiagnostics.getState().note('error', message);
+    }
   },
 
   async start() {
@@ -471,6 +514,7 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   reset() {
+    bpmGeneration++;
     controller?.abort();
     controller = null;
     discardIfUnfinished(get());
@@ -486,6 +530,9 @@ export const useSession = create<SessionState>((set, get) => ({
       sink: null,
       resultDevice: null,
       elapsedMs: null,
+      bpm: null,
+      bpmStatus: 'idle',
+      bpmError: null,
       failure: null,
       fallbackNotice: null,
     });
