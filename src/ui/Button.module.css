@@ -45,7 +45,7 @@
 .primary:hover:not(:disabled) {
   background: #fff;
   border-color: #fff;
-  color: var(--ink);
+  color: var(--primary-hover-ink);
 }
 
 .primary:active:not(:disabled) {
@@ -74,7 +74,7 @@
 .danger:hover:not(:disabled) {
   background: var(--live-sunk);
   border-color: var(--live);
-  color: var(--bone);
+  color: var(--danger-hover-ink);
 }
 
 .lg {

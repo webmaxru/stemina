@@ -26,6 +26,8 @@
   /* The record lamp. Running state, and destructive actions. Nothing else. */
   --live: #ff4d14;
   --live-sunk: #47170a;
+  --primary-hover-ink: #0c0a09;
+  --danger-hover-ink: #ede6da;
 
   /* The six stems, ordered low to high like the spectrum they come from. */
   --stem-bass: #6e5bff;
@@ -86,8 +88,10 @@
   --bone: #211d19;
   --bone-dim: #5f574e;
   --bone-faint: #847a6e;
-  --live: #d83a0a;
+  --live: #b52b00;
   --live-sunk: #f2c8b9;
+  --primary-hover-ink: #211d19;
+  --danger-hover-ink: #211d19;
   color-scheme: light;
 }
 
@@ -103,6 +107,8 @@
   --bone-faint: #9275aa;
   --live: #ff4da6;
   --live-sunk: #591343;
+  --primary-hover-ink: #100b1d;
+  --danger-hover-ink: #f5eaff;
   color-scheme: dark;
 }
 

@@ -30,6 +30,9 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   flash; `ThemeController` keeps the document and browser chrome synchronized.
 - The jsdom smoke suite imports stores before its `matchMedia` stub is
   installed, so system-theme detection must guard for an unavailable API.
+- Theme contrast needs separate foreground tokens for primary and danger hover
+  states. Reusing `--ink` or `--bone` across light and dark surfaces can pass
+  visually in the dark theme while failing WCAG in the light theme.
 
 ## Gotchas found the hard way
 
