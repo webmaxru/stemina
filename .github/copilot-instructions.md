@@ -52,6 +52,13 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   `jarredou/BS-ROFO-SW-Fixed` page currently returns an authentication response,
   so the footer points to the public checkpoint configuration mirror instead.
 
+### The about page
+
+- The app's `/about` page is a pathname route served by Static Web Apps' SPA
+  fallback. The rail's About control must navigate to `/about`; the old
+  `#about` scroll target no longer exists after the detailed information moved
+  out of the landing-page footer.
+
 ### The model
 
 - **The 176,400-sample trace length is rigid.** BS-RoFormer caches rotary

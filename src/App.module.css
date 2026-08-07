@@ -35,6 +35,29 @@
   padding: var(--s7) var(--s5) var(--s8);
 }
 
+.aboutPage {
+  padding: var(--s9) 0 var(--s10);
+}
+
+.aboutPageHeader {
+  display: grid;
+  gap: var(--s3);
+  max-width: 42rem;
+  margin-bottom: var(--s8);
+}
+
+.aboutPageTitle {
+  max-width: 30rem;
+  font-size: var(--text-4xl);
+  line-height: 0.95;
+}
+
+.aboutPageLede {
+  max-width: 34rem;
+  color: var(--bone-dim);
+  line-height: 1.6;
+}
+
 .aboutInner {
   max-width: var(--shell-max);
   margin: 0 auto;

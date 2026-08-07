@@ -80,6 +80,7 @@ afterEach(async () => {
   host?.remove();
   root = null;
   host = null;
+  window.history.replaceState({}, '', '/');
   useSession.setState({
     phase: 'idle',
     track: null,
@@ -185,6 +186,7 @@ describe('App', () => {
   });
 
   it('carries the model attribution the licence requires', async () => {
+    window.history.replaceState({}, '', '/about');
     const html = await render();
     expect(html).toContain('huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx');
     expect(html).toContain('lucidrains/BS-RoFormer');
@@ -192,8 +194,17 @@ describe('App', () => {
   });
 
   it('states plainly that nothing is uploaded', async () => {
+    window.history.replaceState({}, '', '/about');
     const html = await render();
     expect(html).toContain('There is no server.');
+  });
+
+  it('keeps the footer focused on navigation and attribution', async () => {
+    const html = await render();
+    expect(html).toContain('href="/about"');
+    expect(html).toContain('href="https://github.com/webmaxru/stemina"');
+    expect(html).toContain('href="https://www.linkedin.com/in/webmax/"');
+    expect(html).not.toContain('There is no server.');
   });
 
   it('shows the track and its settings once a file is decoded', async () => {

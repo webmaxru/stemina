@@ -1,5 +1,4 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { BS_ROFORMER_SW_6STEM } from '@stemina/separator';
 import { useSession } from './state/sessionStore';
 import { usePlayer } from './state/playerStore';
 import { disposeClipPlayer } from './state/sliceStore';
@@ -10,6 +9,7 @@ import { ConfigureStage } from './features/configure/ConfigureStage';
 import { RunStage } from './features/run/RunStage';
 import { Studio } from './features/studio/Studio';
 import { ParityStage } from './features/qa/ParityStage';
+import { AboutPage } from './features/about/AboutPage';
 import { Button } from './ui/Button';
 import { useTheme } from './state/themeStore';
 import styles from './App.module.css';
@@ -29,16 +29,20 @@ import styles from './App.module.css';
  * SPA fallback rewriting is the kind of hosting configuration that breaks
  * quietly. The hash never reaches the network at all.
  */
-function subscribeToHash(onChange: () => void): () => void {
+function subscribeToLocation(onChange: () => void): () => void {
   window.addEventListener('hashchange', onChange);
-  return () => window.removeEventListener('hashchange', onChange);
+  window.addEventListener('popstate', onChange);
+  return () => {
+    window.removeEventListener('hashchange', onChange);
+    window.removeEventListener('popstate', onChange);
+  };
 }
 
-function useRoute(): string {
+function useLocationKey(): string {
   return useSyncExternalStore(
-    subscribeToHash,
-    () => window.location.hash.replace(/^#/, ''),
-    () => '',
+    subscribeToLocation,
+    () => `${window.location.pathname}${window.location.hash}`,
+    () => '/',
   );
 }
 
@@ -78,7 +82,8 @@ function ThemeController() {
 }
 
 function AppSurface() {
-  const route = useRoute();
+  const locationKey = useLocationKey();
+  const [pathname, hash = ''] = locationKey.split('#');
   const phase = useSession((state) => state.phase);
   const failure = useSession((state) => state.failure);
   const stems = useSession((state) => state.stems);
@@ -101,7 +106,9 @@ function AppSurface() {
       <DeviceRail />
 
       <main className={styles.main}>
-        {route === 'qa' ? (
+        {pathname === '/about' || pathname === '/about/' ? (
+          <AboutPage />
+        ) : hash === 'qa' ? (
           <ParityStage />
         ) : phase === 'failed' && failure ? (
           <div className={styles.failure} role="alert">
@@ -126,80 +133,24 @@ function AppSurface() {
         )}
       </main>
 
-      <About />
+      <Footer />
     </div>
   );
 }
 
-function About() {
-  const { attribution, displayName, stems, chunkSamples, sampleRate } = BS_ROFORMER_SW_6STEM;
-
+function Footer() {
   return (
-    <footer className={styles.about} id="about">
-      <div className={styles.aboutInner}>
-        <div className={styles.aboutBlock}>
-          <h2 className={`eyebrow ${styles.aboutHeading}`}>How it works</h2>
-          <p className={styles.aboutText}>
-            Your track is resampled to {(sampleRate / 1000).toFixed(1)} kHz stereo and cut into{' '}
-            {(chunkSamples / sampleRate).toFixed(0)}-second segments. Each segment is turned into a
-            complex spectrogram in a worker, masked by the model on your graphics card, and turned
-            back into audio. Segments are cross-faded so the joins are inaudible.
-          </p>
-        </div>
-
-        <div className={styles.aboutBlock}>
-          <h2 className={`eyebrow ${styles.aboutHeading}`}>Privacy</h2>
-          <p className={styles.aboutText}>
-            There is no server. Nothing you open is uploaded, and no audio leaves this tab. The only
-            network request Stemina makes is fetching the model itself, once, and caching it on this
-            device.
-          </p>
-        </div>
-
-        <div className={styles.aboutBlock}>
-          <h2 className={`eyebrow ${styles.aboutHeading}`}>Model</h2>
-          <p className={styles.aboutText}>
-            <a href={attribution.modelCard} target="_blank" rel="noreferrer noopener">
-              {displayName}
-            </a>{' '}
-            — {stems.length} stems, run with ONNX Runtime Web.
-          </p>
-        </div>
-
-        <div className={styles.aboutBlock}>
-          <h2 className={`eyebrow ${styles.aboutHeading}`}>Credits</h2>
-          <ul className={styles.aboutList}>
-            <li>
-              <a href={attribution.architecture.url} target="_blank" rel="noreferrer noopener">
-                {attribution.architecture.name}
-              </a>{' '}
-              — architecture
-            </li>
-            <li>
-              <a href={attribution.trainingFramework.url} target="_blank" rel="noreferrer noopener">
-                {attribution.trainingFramework.name}
-              </a>{' '}
-              — training framework
-            </li>
-            <li>
-              <a href={attribution.checkpoint.url} target="_blank" rel="noreferrer noopener">
-                {attribution.checkpoint.name}
-              </a>{' '}
-              — checkpoint
-            </li>
-            <li>
-              <a href={attribution.onnxExport.url} target="_blank" rel="noreferrer noopener">
-                {attribution.onnxExport.name}
-              </a>{' '}
-              — ONNX export
-            </li>
-          </ul>
-        </div>
-      </div>
-
+    <footer className={styles.about}>
       <p className={styles.colophon}>
-        Stemina · separation in the browser · nothing uploaded, nothing stored anywhere but here ·{' '}
-        <a href="#qa">verify this machine</a>
+        Stemina ·{' '}
+        <a href="/about">about</a> · <a href="#qa">verify this machine</a> ·{' '}
+        <a href="https://github.com/webmaxru/stemina" target="_blank" rel="noreferrer noopener">
+          GitHub
+        </a>{' '}
+        · Made in Norway by{' '}
+        <a href="https://www.linkedin.com/in/webmax/" target="_blank" rel="noreferrer noopener">
+          Maxim Salnikov
+        </a>
       </p>
     </footer>
   );

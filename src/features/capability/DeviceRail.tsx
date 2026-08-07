@@ -137,7 +137,7 @@ export function DeviceRail() {
         <Button
           size="sm"
           variant="quiet"
-          onClick={() => document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' })}
+          onClick={() => window.location.assign('/about')}
         >
           About
         </Button>
