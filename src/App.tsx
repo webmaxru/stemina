@@ -11,6 +11,7 @@ import { RunStage } from './features/run/RunStage';
 import { Studio } from './features/studio/Studio';
 import { ParityStage } from './features/qa/ParityStage';
 import { Button } from './ui/Button';
+import { useTheme } from './state/themeStore';
 import styles from './App.module.css';
 
 /**
@@ -42,6 +43,41 @@ function useRoute(): string {
 }
 
 export function App() {
+  return (
+    <>
+      <ThemeController />
+      <AppSurface />
+    </>
+  );
+}
+
+function ThemeController() {
+  const preference = useTheme((state) => state.preference);
+  const resolved = useTheme((state) => state.resolved);
+  const syncSystem = useTheme((state) => state.syncSystem);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolved;
+    document.documentElement.style.colorScheme = resolved;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute(
+        'content',
+        resolved === 'light' ? '#f4f1eb' : resolved === 'synthwave' ? '#100b1d' : '#0c0a09',
+      );
+  }, [resolved]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = (): void => syncSystem();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [syncSystem, preference]);
+
+  return null;
+}
+
+function AppSurface() {
   const route = useRoute();
   const phase = useSession((state) => state.phase);
   const failure = useSession((state) => state.failure);

@@ -1,10 +1,28 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0c0a09" />
+    <script>
+      (() => {
+        const stored = localStorage.getItem('stemina-theme');
+        const preference =
+          stored === 'light' || stored === 'dark' || stored === 'synthwave' ? stored : 'system';
+        const resolved =
+          preference === 'system'
+            ? matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark'
+            : preference;
+        document.documentElement.dataset.theme = resolved;
+        document.documentElement.style.colorScheme = resolved;
+        document
+          .querySelector('meta[name="theme-color"]')
+          ?.setAttribute('content', resolved === 'light' ? '#f4f1eb' : resolved === 'synthwave' ? '#100b1d' : '#0c0a09');
+      })();
+    </script>
 
     <title>Stemina — six-stem audio separation in your browser</title>
     <meta

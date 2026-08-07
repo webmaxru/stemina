@@ -4,6 +4,7 @@ import { useCapability } from '../../state/capabilityStore';
 import { useSession } from '../../state/sessionStore';
 import { formatBytes } from '../../ui/format';
 import { Button } from '../../ui/Button';
+import { useTheme, type ThemePreference } from '../../state/themeStore';
 import styles from './DeviceRail.module.css';
 
 /**
@@ -86,6 +87,8 @@ function buildChips(report: CapabilityReport): Chip[] {
 
 export function DeviceRail() {
   const { report, probing, error, probe } = useCapability();
+  const preference = useTheme((state) => state.preference);
+  const setPreference = useTheme((state) => state.setPreference);
   const phase = useSession((state) => state.phase);
   const running = phase === 'running' || phase === 'loading';
 
@@ -118,6 +121,19 @@ export function DeviceRail() {
       </div>
 
       <div className={styles.actions}>
+        <label className={styles.themeControl}>
+          <span className="visually-hidden">Theme</span>
+          <select
+            value={preference}
+            aria-label="Theme"
+            onChange={(event) => setPreference(event.target.value as ThemePreference)}
+          >
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="synthwave">Synthwave</option>
+          </select>
+        </label>
         <Button
           size="sm"
           variant="quiet"

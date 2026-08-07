@@ -101,6 +101,23 @@
   flex-shrink: 0;
 }
 
+.themeControl {
+  display: inline-flex;
+  align-items: center;
+}
+
+.themeControl select {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--bone-dim);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  padding: var(--s1) var(--s2);
+  cursor: pointer;
+}
+
 .probing {
   font-family: var(--font-mono);
   font-size: var(--text-xs);

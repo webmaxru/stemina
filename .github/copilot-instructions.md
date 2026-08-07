@@ -23,6 +23,14 @@ npx vitest run       # 67 tests: DSP, scheduler, and app render smoke tests
 node scripts/check-isolation.mjs   # post-build assertion, runs in CI
 ```
 
+### Themes
+
+- Theme preference is stored as `stemina-theme` with `system` as the default.
+- `index.html` applies the stored/system theme before React mounts to avoid a
+  flash; `ThemeController` keeps the document and browser chrome synchronized.
+- The jsdom smoke suite imports stores before its `matchMedia` stub is
+  installed, so system-theme detection must guard for an unavailable API.
+
 ## Gotchas found the hard way
 
 ### The model
