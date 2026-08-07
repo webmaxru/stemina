@@ -102,6 +102,9 @@ export function Waveform({
       const beatLine = getComputedStyle(document.documentElement)
         .getPropertyValue('--beat-line')
         .trim();
+      const playhead = getComputedStyle(document.documentElement)
+        .getPropertyValue('--playhead')
+        .trim();
       for (let index = 0; index < current.beatSamples.length; index += current.markerStride) {
         const x = Math.round((current.beatSamples[index] / current.peaks.lengthSamples) * w) + 0.5;
         if (x >= 0 && x <= w) {
@@ -114,7 +117,7 @@ export function Waveform({
 
       if (current.playhead >= 0) {
         const x = Math.round(current.playhead * w) + 0.5;
-        context.fillStyle = 'rgba(237, 230, 218, 0.9)';
+        context.fillStyle = playhead || 'rgba(237, 230, 218, 0.9)';
         context.fillRect(x, 0, 1, h);
       }
 

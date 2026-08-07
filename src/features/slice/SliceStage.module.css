@@ -257,7 +257,7 @@ button.rowHead:hover {
   top: 0;
   bottom: 0;
   width: 1px;
-  background: var(--bone);
+  background: var(--playhead);
   opacity: 0;
   pointer-events: none;
 }

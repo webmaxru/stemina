@@ -39,6 +39,18 @@ describe('theme contrast contracts', () => {
     expect(sliceStyles).toContain('background: var(--beat-line)');
   });
 
+  it('uses a theme-aware playhead color on both visualization screens', () => {
+    expect(tokens).toMatch(/--playhead:\s*rgba\(237,\s*230,\s*218,\s*0\.9\)/);
+    expect(tokens).toMatch(
+      /:root\[data-theme='light'\][\s\S]*?--playhead:\s*rgba\(33,\s*29,\s*25,\s*0\.9\)/,
+    );
+    expect(tokens).toMatch(
+      /:root\[data-theme='synthwave'\][\s\S]*?--playhead:\s*rgba\(245,\s*234,\s*255,\s*0\.9\)/,
+    );
+    expect(waveform).toContain("getPropertyValue('--playhead')");
+    expect(sliceStyles).toContain('background: var(--playhead)');
+  });
+
   it('keeps primary button text readable in every state and theme', () => {
     const themes = [
       { name: 'dark', normalText: '#0c0a09', normalBackground: '#ede6da', hoverText: '#0c0a09' },
