@@ -275,7 +275,7 @@ function probeMedia(): MediaReport {
   const notes: string[] = [];
   if (!webCodecs) {
     notes.push(
-      'WebCodecs is unavailable, so decoding falls back to Web Audio and compressed exports are limited to WAV and FLAC.',
+      'WebCodecs is unavailable, so decoding falls back to Web Audio; exports remain available as WAV.',
     );
   }
   if (!webAudio)

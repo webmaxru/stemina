@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  availableFormats,
   createZip,
   encodeStem,
   EXPORT_FORMATS,
@@ -38,15 +37,10 @@ export function SampleBin() {
   const { preview, renameSample, removeSample, materialise } = useSlice.getState();
 
   const [format, setFormat] = useState<ExportFormat>('wav16');
-  const [supported, setSupported] = useState<readonly ExportFormat[]>(['wav16', 'wav32']);
   const [job, setJob] = useState<Job>(null);
   const [error, setError] = useState<string | null>(null);
 
   const sampleRate = stems[0]?.sampleRate ?? 44100;
-
-  useEffect(() => {
-    void availableFormats(sampleRate, 2).then(setSupported);
-  }, [sampleRate]);
 
   const trackName = track?.name ?? 'stemina';
 
@@ -183,7 +177,7 @@ export function SampleBin() {
                 disabled={busy}
                 onChange={(event) => setFormat(event.target.value as ExportFormat)}
               >
-                {EXPORT_FORMATS.filter((entry) => supported.includes(entry.id)).map((entry) => (
+                {EXPORT_FORMATS.map((entry) => (
                   <option key={entry.id} value={entry.id}>
                     {entry.label}
                   </option>

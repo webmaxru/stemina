@@ -37,6 +37,12 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   `--beat-line` token; a hardcoded light rgba color disappears on light
   surfaces.
 
+### Export formats
+
+- Browser WebCodecs implementations do not provide reliable MP3 or FLAC
+  encoders. The app intentionally offers only WAV exports rather than showing
+  buttons that fail in normal browsers.
+
 ## Gotchas found the hard way
 
 ### The model

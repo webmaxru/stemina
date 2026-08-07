@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  availableFormats,
   createZip,
   describeFormat,
   encodeStem,
@@ -22,10 +21,8 @@ import styles from './ExportPanel.module.css';
 /**
  * Taking the stems away.
  *
- * Formats are probed rather than assumed: a browser without an MP3 encoder is
- * told so here, once, instead of throwing when the button is pressed. Stems are
- * read back from storage one at a time and released immediately, so exporting
- * six long stems never needs all six resident at once.
+ * Stems are read back from storage one at a time and released immediately, so
+ * exporting six long stems never needs all six resident at once.
  */
 
 interface ExportPanelProps {
@@ -39,15 +36,8 @@ export function ExportPanel({ stems }: ExportPanelProps) {
   const sink = useSession((state) => state.sink);
   const track = useSession((state) => state.track);
   const [format, setFormat] = useState<ExportFormat>('wav16');
-  const [supported, setSupported] = useState<readonly ExportFormat[]>(['wav16', 'wav32']);
   const [job, setJob] = useState<Job>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const sampleRate = stems[0]?.sampleRate ?? 44100;
-
-  useEffect(() => {
-    void availableFormats(sampleRate, 2).then(setSupported);
-  }, [sampleRate]);
 
   if (!sink || stems.length === 0) return null;
 
@@ -108,14 +98,11 @@ export function ExportPanel({ stems }: ExportPanelProps) {
   };
 
   const busy = job !== null;
-  const missing = EXPORT_FORMATS.filter((entry) => !supported.includes(entry.id));
-
   return (
     <Panel title="Export" aside={<span className="eyebrow">{stems.length} stems</span>}>
       <div className={styles.grid}>
         <div className={styles.formats}>
           {EXPORT_FORMATS.map((entry) => {
-            const usable = supported.includes(entry.id);
             return (
               <button
                 key={entry.id}
@@ -123,7 +110,7 @@ export function ExportPanel({ stems }: ExportPanelProps) {
                 className={styles.format}
                 data-on={format === entry.id}
                 aria-pressed={format === entry.id}
-                disabled={!usable || busy}
+                disabled={busy}
                 onClick={() => setFormat(entry.id)}
               >
                 <span className={styles.formatName}>{entry.label}</span>
@@ -132,13 +119,6 @@ export function ExportPanel({ stems }: ExportPanelProps) {
             );
           })}
         </div>
-
-        {missing.length > 0 && (
-          <p className={styles.unavailable}>
-            This browser has no encoder for {missing.map((entry) => entry.label).join(' or ')}. The
-            lossless WAV options always work; convert afterwards if you need something smaller.
-          </p>
-        )}
 
         <div className={styles.rows}>
           {stems.map((stem) => {
