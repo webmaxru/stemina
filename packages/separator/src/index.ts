@@ -90,8 +90,10 @@ export {
   openSavedSession,
   pruneSavedSessions,
   readSampleBin,
+  writeSavedBpm,
   writeSampleBin,
   type RestoredSession,
+  type SavedBpm,
   type SavedSample,
   type SavedSession,
 } from './sink/archive';

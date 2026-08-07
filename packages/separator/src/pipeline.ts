@@ -108,6 +108,8 @@ export interface SeparateOptions {
    * session can say which track it holds.
    */
   readonly sourceName?: string;
+  /** Original source file, retained with an OPFS-backed saved session. */
+  readonly sourceFile?: Blob;
 }
 
 export interface SeparationResult {
@@ -406,7 +408,11 @@ export async function pipeline(
       }
 
       const selected = resolveStems(contract, separateOptions.stems);
-      const sink = createSink(separateOptions.sessionId, separateOptions.sourceName);
+      const sink = createSink(
+        separateOptions.sessionId,
+        separateOptions.sourceName,
+        separateOptions.sourceFile,
+      );
       await sink.begin(
         selected.map((index) => contract.stems[index]),
         input.lengthSamples,
@@ -545,10 +551,14 @@ function resolveStems(contract: ModelContract, requested?: readonly StemId[]): n
  * and it is also what makes a finished run survive a reload. Memory is the
  * fallback for browsers without OPFS, where the ceiling is the tab's own.
  */
-function createSink(sessionId: string | undefined, sourceName: string | undefined): StemSink {
+function createSink(
+  sessionId: string | undefined,
+  sourceName: string | undefined,
+  sourceFile: Blob | undefined,
+): StemSink {
   if (!isOpfsAvailable()) return new MemoryStemSink();
   const id = sessionId ?? `run-${Date.now().toString(36)}`;
-  return new OpfsStemSink(id, sourceName ?? '');
+  return new OpfsStemSink(id, sourceName ?? '', sourceFile ?? null);
 }
 
 /** Whether the weights for a variant are already on disk. */

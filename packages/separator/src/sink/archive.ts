@@ -3,7 +3,9 @@ import type { StemId } from '../contract';
 import {
   MANIFEST_NAME,
   OpfsStemSink,
+  SOURCE_AUDIO_NAME,
   START_MARKER,
+  type SourceAudio,
   type SessionManifest,
 } from './opfsStemSink';
 import { PEAK_BUCKET_SAMPLES, type StemResult, type StemSink } from './stemSink';
@@ -20,6 +22,43 @@ import { PEAK_BUCKET_SAMPLES, type StemResult, type StemSink } from './stemSink'
  */
 
 const SESSIONS = ['sessions'];
+const BPM_NAME = 'bpm.json';
+
+export interface SavedBpm {
+  readonly bpm: number;
+  readonly confidence: number;
+  readonly durationSeconds: number;
+  readonly sampleRate: number;
+  readonly beatSamples: readonly number[];
+  readonly markerStride: number;
+}
+
+function isSavedBpm(value: unknown): value is SavedBpm {
+  if (typeof value !== 'object' || value === null) return false;
+  const bpm = value as Partial<SavedBpm>;
+  return (
+    Number.isFinite(bpm.bpm) &&
+    Number.isFinite(bpm.confidence) &&
+    Number.isFinite(bpm.durationSeconds) &&
+    Number.isFinite(bpm.sampleRate) &&
+    Number.isFinite(bpm.markerStride) &&
+    Array.isArray(bpm.beatSamples) &&
+    bpm.beatSamples.every((sample) => Number.isFinite(sample))
+  );
+}
+
+function isSourceAudio(value: unknown): value is SourceAudio {
+  if (typeof value !== 'object' || value === null) return false;
+  const source = value as Partial<SourceAudio>;
+  const size = source.size;
+  return (
+    typeof source.name === 'string' &&
+    typeof source.type === 'string' &&
+    typeof size === 'number' &&
+    Number.isFinite(size) &&
+    size >= 0
+  );
+}
 
 /** How many finished sessions to keep. Older ones are removed on startup. */
 const KEEP_SESSIONS = 3;
@@ -73,7 +112,9 @@ export async function listSavedSessions(): Promise<SavedSession[]> {
       durationSeconds: manifest.lengthSamples / manifest.sampleRate,
       stemCount: manifest.stems.length,
       // Two channels of float32 per stem, plus peaks, which round to nothing.
-      byteLength: manifest.stems.length * 2 * manifest.lengthSamples * 4,
+      byteLength:
+        manifest.stems.length * 2 * manifest.lengthSamples * 4 +
+        (isSourceAudio(manifest.sourceAudio) ? manifest.sourceAudio.size : 0),
     });
   }
 
@@ -86,14 +127,15 @@ export interface RestoredSession {
   readonly sourceName: string;
   readonly lengthSamples: number;
   readonly sampleRate: number;
+  readonly sourceFile: File | null;
+  readonly bpm: SavedBpm | null;
 }
 
 /**
  * Reopen a finished session.
  *
- * Only the manifest and the peak envelopes are read — a few hundred kilobytes.
- * The audio itself stays on disk until something asks to play or export it,
- * which is the same laziness the live path uses.
+ * Stems stay on disk until something asks to play or export them. The original
+ * source file is read back so the session can decode it for BPM analysis.
  */
 export async function openSavedSession(id: string): Promise<RestoredSession | null> {
   const manifest = await readManifest(id);
@@ -131,13 +173,37 @@ export async function openSavedSession(id: string): Promise<RestoredSession | nu
   if (stems.length === 0) return null;
   sink.applyRestoredResults(stems);
 
+  let sourceFile: File | null = null;
+  const source = isSourceAudio(manifest.sourceAudio) ? manifest.sourceAudio : null;
+  if (source) {
+    const handle = await resolveFile([...SESSIONS, id], SOURCE_AUDIO_NAME, false);
+    if (handle) {
+      const file = await handle.getFile();
+      if (file.size === source.size) {
+        sourceFile = new File([await file.arrayBuffer()], source.name, { type: source.type });
+      }
+    }
+  }
+  const savedBpm = await readJson<unknown>([...SESSIONS, id], BPM_NAME);
+
   return {
     sink,
     stems,
     sourceName: manifest.sourceName,
     lengthSamples: manifest.lengthSamples,
     sampleRate: manifest.sampleRate,
+    sourceFile,
+    bpm: isSavedBpm(savedBpm) ? savedBpm : null,
   };
+}
+
+export async function writeSavedBpm(id: string, bpm: SavedBpm): Promise<boolean> {
+  try {
+    await writeJson([...SESSIONS, id], BPM_NAME, bpm);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function deleteSavedSession(id: string): Promise<void> {

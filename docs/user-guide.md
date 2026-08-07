@@ -19,9 +19,11 @@ account, a plugin or a network connection after the first run.
    own file.
 6. **Export.** WAV (16-bit or float), FLAC, MP3, or the lot as a ZIP.
 
-The result stays on the device. Finished separations are listed on the opening
-screen and reopen in about a second without re-running the model. The three
-most recent are kept; older ones are deleted to protect the storage quota.
+The result stays on the device. Finished separations include the original
+source file and any detected BPM grid, so they can be restored with the same
+beat tools after a reload. Finished separations are listed on the opening
+screen and reopen without re-running the model. The three most recent are kept;
+older ones are deleted to protect the storage quota.
 
 ## Configure
 

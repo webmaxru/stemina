@@ -23,7 +23,14 @@ export interface SessionManifest {
   readonly createdAt: number;
   /** The file the stems came from, for naming exports and jogging memory. */
   readonly sourceName: string;
+  readonly sourceAudio?: SourceAudio;
   readonly summaries: readonly SerialisedSummary[];
+}
+
+export interface SourceAudio {
+  readonly name: string;
+  readonly type: string;
+  readonly size: number;
 }
 
 interface SerialisedSummary {
@@ -45,6 +52,7 @@ export const MANIFEST_NAME = 'manifest.json';
  * disk, and getting it wrong destroys live output.
  */
 export const START_MARKER = 'started.json';
+export const SOURCE_AUDIO_NAME = 'source.audio';
 
 /** Bytes per stored sample; the files are flat little-endian float32. */
 const BYTES_PER_SAMPLE = Float32Array.BYTES_PER_ELEMENT;
@@ -65,6 +73,7 @@ export class OpfsStemSink implements StemSink {
   private readonly directory: readonly string[];
   private readonly sessionId: string;
   private readonly sourceName: string;
+  private readonly sourceFile: Blob | null;
   private stems: readonly StemId[] = [];
   private writers: OpfsWriter[][] = [];
   private stats: StemStatistics[] = [];
@@ -79,10 +88,11 @@ export class OpfsStemSink implements StemSink {
    * @param sourceName the name of the file being separated, kept in the
    *   manifest so a restored session can say which track it is.
    */
-  constructor(sessionId: string, sourceName = '') {
+  constructor(sessionId: string, sourceName = '', sourceFile: Blob | null = null) {
     this.directory = ['sessions', sessionId];
     this.sessionId = sessionId;
     this.sourceName = sourceName;
+    this.sourceFile = sourceFile;
   }
 
   private peaksName(stem: StemId): string {
@@ -161,6 +171,13 @@ export class OpfsStemSink implements StemSink {
   }
 
   private async persistManifest(results: readonly StemResult[]): Promise<void> {
+    let sourceAudio: SourceAudio | undefined;
+    try {
+      sourceAudio = await this.persistSourceAudio();
+    } catch {
+      // A source copy is an enhancement; the completed stem archive remains valid.
+    }
+
     try {
       for (const result of results) {
         const handle = await resolveFile(this.directory, this.peaksName(result.id), true);
@@ -180,6 +197,7 @@ export class OpfsStemSink implements StemSink {
         sampleRate: this.sampleRate,
         createdAt: Date.now(),
         sourceName: this.sourceName,
+        ...(sourceAudio ? { sourceAudio } : {}),
         summaries: results.map((result) => ({
           id: result.id,
           index: result.index,
@@ -193,6 +211,30 @@ export class OpfsStemSink implements StemSink {
       // quota is exhausted or the directory vanishes, the stems the caller is
       // holding are still perfectly good; only the reload shortcut is lost.
     }
+  }
+
+  private async persistSourceAudio(): Promise<SourceAudio | undefined> {
+    if (!this.sourceFile) return undefined;
+    const handle = await resolveFile(this.directory, SOURCE_AUDIO_NAME, true);
+    if (!handle) return undefined;
+
+    const writer = await handle.createWritable();
+    try {
+      const reader = this.sourceFile.stream().getReader();
+      while (true) {
+        const next = await reader.read();
+        if (next.done) break;
+        if (next.value) await writer.write(next.value);
+      }
+    } finally {
+      await writer.close();
+    }
+
+    return {
+      name: this.sourceName,
+      type: this.sourceFile.type,
+      size: this.sourceFile.size,
+    };
   }
 
   /**

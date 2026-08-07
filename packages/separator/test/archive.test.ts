@@ -4,6 +4,7 @@ import {
   listSavedSessions,
   openSavedSession,
   pruneSavedSessions,
+  writeSavedBpm,
 } from '../src/sink/archive';
 import { OpfsStemSink } from '../src/sink/opfsStemSink';
 import { removeDirectory, writeJson } from '../src/cache/opfs';
@@ -185,6 +186,33 @@ describe('session archive', () => {
       expect(left[i]).toBeCloseTo(Math.sin((i / LENGTH) * Math.PI * 2) * 0.5, 6);
       expect(right[i]).toBeCloseTo(-left[i] * 0.5, 6);
     }
+  });
+
+  it('restores the original source audio and detected BPM metadata', async () => {
+    const source = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/mpeg' });
+    const sink = new OpfsStemSink('run-a', 'Take Five.mp3', source);
+    await sink.begin(STEMS, LENGTH, 44100);
+    for (let index = 0; index < STEMS.length; index++) {
+      await sink.write(index, 0, new Float32Array(LENGTH), new Float32Array(LENGTH));
+    }
+    await sink.finish();
+    await writeSavedBpm('run-a', {
+      bpm: 120,
+      confidence: 0.9,
+      durationSeconds: 1,
+      sampleRate: 44100,
+      beatSamples: [0, 22050],
+      markerStride: 4,
+    });
+
+    const restored = await openSavedSession('run-a');
+    expect(restored?.sourceFile).not.toBeNull();
+    expect(restored?.sourceFile?.type).toBe('audio/mpeg');
+    expect(await restored?.sourceFile?.arrayBuffer()).toEqual(
+      new Uint8Array([1, 2, 3, 4]).buffer,
+    );
+    expect(restored?.bpm?.bpm).toBe(120);
+    expect(restored?.bpm?.beatSamples).toEqual([0, 22050]);
   });
 
   it('ignores a directory with no manifest, so an interrupted run is never offered', async () => {

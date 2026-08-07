@@ -15,6 +15,8 @@ import {
   type StemId,
   type StemResult,
   type StemSink,
+  OpfsStemSink,
+  writeSavedBpm,
 } from '@stemina/separator';
 import { decodeAudioFile, DecodeError, type DecodedAudio } from '../audio/decode';
 import { computePeaks, type PeakData } from '../audio/peaks';
@@ -64,6 +66,8 @@ interface SessionState {
   readonly phase: Phase;
   readonly track: TrackInfo | null;
   readonly audio: DecodedAudio | null;
+  readonly sourceFile: File | null;
+  readonly savedSessionId: string | null;
   readonly inputPeaks: PeakData | null;
   readonly decodeProgress: number;
 
@@ -178,6 +182,8 @@ export const useSession = create<SessionState>((set, get) => ({
   phase: 'idle',
   track: null,
   audio: null,
+  sourceFile: null,
+  savedSessionId: null,
   inputPeaks: null,
   decodeProgress: 0,
   settings: DEFAULT_SETTINGS,
@@ -219,8 +225,10 @@ export const useSession = create<SessionState>((set, get) => ({
     }
 
     set({
-      phase: 'complete',
+      phase: restored.sourceFile ? 'decoding' : 'complete',
       audio: null,
+      sourceFile: restored.sourceFile,
+      savedSessionId: id,
       inputPeaks: null,
       decodeProgress: 0,
       load: null,
@@ -231,11 +239,11 @@ export const useSession = create<SessionState>((set, get) => ({
       sink: restored.sink,
       resultDevice: null,
       elapsedMs: null,
-      bpm: null,
-      bpmStatus: 'idle',
+      bpm: restored.bpm,
+      bpmStatus: restored.bpm ? 'complete' : 'idle',
       bpmError: null,
       track: {
-        name: restored.sourceName || 'Restored session',
+        name: restored.sourceFile?.name || restored.sourceName || 'Restored session',
         sizeBytes: 0,
         durationSeconds: restored.lengthSamples / restored.sampleRate,
         sourceSampleRate: restored.sampleRate,
@@ -243,6 +251,29 @@ export const useSession = create<SessionState>((set, get) => ({
         resampled: false,
       },
     });
+
+    if (restored.sourceFile) {
+      try {
+        const audio = await decodeAudioFile(restored.sourceFile);
+        set({
+          phase: 'complete',
+          audio,
+          inputPeaks: computePeaks(audio.left, audio.right),
+          decodeProgress: 1,
+          track: {
+            name: restored.sourceFile.name,
+            sizeBytes: restored.sourceFile.size,
+            durationSeconds: audio.durationSeconds,
+            sourceSampleRate: audio.sourceSampleRate,
+            sourceChannels: audio.sourceChannels,
+            resampled: audio.resampled,
+          },
+        });
+      } catch {
+        // The stems and persisted BPM remain usable if the source is damaged.
+        set({ phase: 'complete' });
+      }
+    }
   },
 
   async forgetSession(id) {
@@ -252,6 +283,7 @@ export const useSession = create<SessionState>((set, get) => ({
 
   async selectFile(file) {
     bpmGeneration++;
+    const savedSessionId = `run-${Date.now().toString(36)}`;
     controller?.abort();
     controller = new AbortController();
     const signal = controller.signal;
@@ -260,6 +292,8 @@ export const useSession = create<SessionState>((set, get) => ({
 
     set({
       phase: 'decoding',
+      sourceFile: file,
+      savedSessionId,
       failure: null,
       decodeProgress: 0,
       stems: [],
@@ -326,6 +360,8 @@ export const useSession = create<SessionState>((set, get) => ({
       const bpm = await analyzeBpm(audio);
       if (generation !== bpmGeneration) return;
       set({ bpm, bpmStatus: 'complete', bpmError: null });
+      const sink = useSession.getState().sink;
+      if (sink instanceof OpfsStemSink) await writeSavedBpm(sink.id, bpm);
       useDiagnostics.getState().note('info', 'BPM detected', {
         bpm: bpm.bpm,
         confidence: bpm.confidence,
@@ -339,7 +375,7 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   async start() {
-    const { audio, settings } = get();
+    const { audio, sourceFile, settings } = get();
     if (!audio) {
       carriedNotice = null;
       return;
@@ -349,6 +385,8 @@ export const useSession = create<SessionState>((set, get) => ({
     const runController = new AbortController();
     controller = runController;
     const signal = runController.signal;
+    const savedSessionId = get().savedSessionId ?? `run-${Date.now().toString(36)}`;
+    set({ savedSessionId });
     /** True while this call is still the current run; false once superseded. */
     const current = (): boolean => controller === runController;
 
@@ -437,7 +475,9 @@ export const useSession = create<SessionState>((set, get) => ({
           overlap: settings.overlap,
           stems: settings.stems,
           signal,
+          sessionId: savedSessionId,
           sourceName: get().track?.name ?? '',
+          ...(sourceFile ? { sourceFile } : {}),
           onProgress: (progress) => {
             if (current()) set({ progress });
           },
