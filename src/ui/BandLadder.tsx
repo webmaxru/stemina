@@ -41,11 +41,19 @@ const RESTING = Float32Array.from({ length: BAND_COUNT }, (_, i) => {
 /** How fast a rung falls back. Attack is instant; only the decay is smoothed. */
 const DECAY = 0.14;
 
+function cssColorToRgb(value: string): string {
+  const hex = value.trim().replace(/^#/, '');
+  if (/^[\da-f]{6}$/i.test(hex)) {
+    return [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16)).join(', ');
+  }
+  return '237, 230, 218';
+}
+
 export function BandLadder({
   bands,
   state = 'idle',
   progress = 0,
-  accent = '237, 230, 218',
+  accent,
   height = '100%',
   label,
 }: BandLadderProps) {
@@ -53,13 +61,16 @@ export function BandLadder({
   const levels = useRef(new Float32Array(BAND_COUNT));
   const target = useRef<Float32Array>(RESTING);
   const frame = useRef(0);
-  const view = useRef({ state, progress, accent });
+  const view = useRef({ state, progress, accent: accent ?? '' });
 
   // Written in an effect, not during render: the animation loop reads these
   // through refs so a per-frame update never re-renders the tree.
   useEffect(() => {
     target.current = bands ?? RESTING;
-    view.current = { state, progress, accent };
+    const resolvedAccent =
+      accent ??
+      cssColorToRgb(getComputedStyle(document.documentElement).getPropertyValue('--bone'));
+    view.current = { state, progress, accent: resolvedAccent };
   });
 
   useEffect(() => {

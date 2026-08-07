@@ -7,6 +7,7 @@ const sliceStyles = readFileSync(
   new URL('../../src/features/slice/SliceStage.module.css', import.meta.url),
   'utf8',
 );
+const ladder = readFileSync(new URL('../../src/ui/BandLadder.tsx', import.meta.url), 'utf8');
 
 function relativeLuminance(hex: string): number {
   const channels = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
@@ -39,6 +40,11 @@ describe('theme contrast contracts', () => {
     expect(sliceStyles).toContain('background: var(--beat-line)');
   });
 
+  it('derives the idle ladder color from the theme-aware bone token', () => {
+    expect(ladder).toContain("getPropertyValue('--bone')");
+    expect(ladder).toContain('cssColorToRgb');
+  });
+
   it('uses a theme-aware playhead color on both visualization screens', () => {
     expect(tokens).toMatch(/--playhead:\s*rgba\(237,\s*230,\s*218,\s*0\.9\)/);
     expect(tokens).toMatch(
@@ -55,7 +61,12 @@ describe('theme contrast contracts', () => {
     const themes = [
       { name: 'dark', normalText: '#0c0a09', normalBackground: '#ede6da', hoverText: '#0c0a09' },
       { name: 'light', normalText: '#f4f1eb', normalBackground: '#211d19', hoverText: '#211d19' },
-      { name: 'synthwave', normalText: '#100b1d', normalBackground: '#f5eaff', hoverText: '#100b1d' },
+      {
+        name: 'synthwave',
+        normalText: '#100b1d',
+        normalBackground: '#f5eaff',
+        hoverText: '#100b1d',
+      },
     ];
 
     for (const theme of themes) {
@@ -63,9 +74,10 @@ describe('theme contrast contracts', () => {
         contrast(theme.normalText, theme.normalBackground),
         `${theme.name} primary`,
       ).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(theme.hoverText, '#ffffff'), `${theme.name} primary hover`).toBeGreaterThanOrEqual(
-        4.5,
-      );
+      expect(
+        contrast(theme.hoverText, '#ffffff'),
+        `${theme.name} primary hover`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 
