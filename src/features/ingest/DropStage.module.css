@@ -130,8 +130,18 @@
 
 .decodingFill {
   height: 100%;
+  width: 35%;
   background: var(--bone);
-  transition: width var(--fast) linear;
+  animation: decodingRun 1.2s var(--ease) infinite;
+}
+
+@keyframes decodingRun {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(285%);
+  }
 }
 
 @media (max-width: 860px) {

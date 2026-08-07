@@ -172,6 +172,18 @@ describe('App', () => {
     expect(input?.accept).toContain('audio');
   });
 
+  it('shows indeterminate file-reading progress', async () => {
+    useSession.setState({ phase: 'decoding', decodeProgress: 0 });
+    await render();
+    const status = Array.from(document.querySelectorAll('[role="status"]')).find((element) =>
+      element.textContent?.includes('Reading the file'),
+    );
+
+    expect(status?.textContent).toContain('Reading the file');
+    expect(status?.textContent).not.toContain('%');
+    expect(status?.querySelector('div')?.getAttribute('style')).toBeNull();
+  });
+
   it('carries the model attribution the licence requires', async () => {
     const html = await render();
     expect(html).toContain('huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx');

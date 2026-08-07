@@ -3,7 +3,6 @@ import { handheldAdvisory } from '@stemina/separator';
 import { useSession } from '../../state/sessionStore';
 import { useCapability } from '../../state/capabilityStore';
 import { BandLadder } from '../../ui/BandLadder';
-import { formatPercent } from '../../ui/format';
 import { SavedSessions } from './SavedSessions';
 import styles from './DropStage.module.css';
 
@@ -20,7 +19,6 @@ const ACCEPT = 'audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.webm,.aac';
 
 export function DropStage() {
   const phase = useSession((state) => state.phase);
-  const decodeProgress = useSession((state) => state.decodeProgress);
   const selectFile = useSession((state) => state.selectFile);
   const report = useCapability((state) => state.report);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -56,9 +54,9 @@ export function DropStage() {
 
         {decoding ? (
           <div className={styles.decoding} role="status" aria-live="polite">
-            <span className="eyebrow">Reading the file · {formatPercent(decodeProgress)}</span>
+            <span className="eyebrow">Reading the file</span>
             <div className={styles.decodingBar}>
-              <div className={styles.decodingFill} style={{ width: `${decodeProgress * 100}%` }} />
+              <div className={styles.decodingFill} />
             </div>
           </div>
         ) : (
