@@ -1,6 +1,13 @@
 import type { ModelContract, ModelDtype } from './contract';
 
-const HF_BASE = 'https://huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx/resolve/main';
+export const DEFAULT_MODEL_BASE_URL =
+  'https://huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx/resolve/main';
+
+export function resolveModelBaseUrl(value?: string): string {
+  return (value?.trim() || DEFAULT_MODEL_BASE_URL).replace(/\/+$/, '');
+}
+
+const MODEL_BASE_URL = resolveModelBaseUrl(import.meta.env.VITE_MODEL_BASE_URL);
 
 /**
  * BS-RoFormer-SW, six-stem, ONNX export.
@@ -42,7 +49,7 @@ export const BS_ROFORMER_SW_6STEM: ModelContract = {
     fp16: {
       dtype: 'fp16',
       fileName: 'bs_roformer_sw_6stem_fp16.onnx',
-      url: `${HF_BASE}/bs_roformer_sw_6stem_fp16.onnx`,
+      url: `${MODEL_BASE_URL}/bs_roformer_sw_6stem_fp16.onnx`,
       byteLength: 352_778_874,
       label: 'Balanced',
       description:
@@ -51,7 +58,7 @@ export const BS_ROFORMER_SW_6STEM: ModelContract = {
     fp32: {
       dtype: 'fp32',
       fileName: 'bs_roformer_sw_6stem_fp32.onnx',
-      url: `${HF_BASE}/bs_roformer_sw_6stem_fp32.onnx`,
+      url: `${MODEL_BASE_URL}/bs_roformer_sw_6stem_fp32.onnx`,
       byteLength: 701_010_313,
       label: 'Full precision',
       description:

@@ -37,6 +37,20 @@ Then add the deployment token as a repository secret and let
 ample: the app is 31 MB and the 336 MB model comes from Hugging Face's CDN, not
 from the host.
 
+### Model host configuration
+
+The build accepts an optional `VITE_MODEL_BASE_URL` environment variable. It
+is the directory containing both `bs_roformer_sw_6stem_fp16.onnx` and
+`bs_roformer_sw_6stem_fp32.onnx`; the filenames are appended automatically.
+When unset, it defaults to the current Hugging Face directory:
+
+```sh
+VITE_MODEL_BASE_URL=https://models.example.com/stemina npm run build
+```
+
+The model host must support HTTPS, CORS, byte ranges, and the exact filenames.
+The default remains Hugging Face until a self-hosted directory is configured.
+
 ## Deploy after every change
 
 Every code or documentation change intended for users must be committed and
