@@ -58,6 +58,10 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   fallback. The rail's About control must navigate to `/about`; the old
   `#about` scroll target no longer exists after the detailed information moved
   out of the landing-page footer.
+- The model notice must distinguish MIT-licensed code from the pretrained
+  weights. The Hugging Face card explicitly says the weights were rehosted
+  without a stated licence, so the About page must not call the complete model
+  MIT-licensed or imply that hosting grants redistribution rights.
 
 ### The model
 

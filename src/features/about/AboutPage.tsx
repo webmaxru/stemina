@@ -43,6 +43,13 @@ export function AboutPage() {
             </a>{' '}
             — {stems.length} stems, run with ONNX Runtime Web.
           </p>
+          <p className={styles.aboutText}>
+            The model files are fetched from the external model repository; Stemina does not claim
+            ownership of them or grant rights to redistribute them. The model card describes the
+            architecture, training framework, and export pipeline as MIT-licensed, but separately
+            states that the pretrained weights were rehosted without a stated licence. The MIT
+            notice therefore applies to the identified code, not automatically to the weights.
+          </p>
         </section>
 
         <section className={styles.aboutBlock}>
@@ -73,6 +80,20 @@ export function AboutPage() {
               — ONNX export
             </li>
           </ul>
+        </section>
+
+        <section className={styles.aboutBlock}>
+          <h2 className={`eyebrow ${styles.aboutHeading}`}>Educational project</h2>
+          <p className={styles.aboutText}>
+            Stemina is an independent educational and research project. It is not affiliated with
+            or endorsed by the model authors, checkpoint rehosters, Hugging Face, or ONNX Runtime.
+            This page is an attribution and rights notice, not a licence for the model files.
+          </p>
+          <p className={styles.aboutText}>
+            Use audio only when you have the necessary rights and permissions. If you need to
+            redistribute the model, host it commercially, or use it in a commercial product, obtain
+            permission from the relevant rights holders first.
+          </p>
         </section>
       </div>
     </div>
