@@ -117,6 +117,17 @@ export function formatDecibels(amplitude: number): string {
   return `${db > 0 ? '+' : '−'}${Math.abs(db).toFixed(1)} dB`;
 }
 
+/**
+ * A fader reading. Unity is written as a plain "0.0 dB": a "+0" or "−0" on a
+ * fader at rest reads as a tiny offset rather than as neutral.
+ */
+export function formatGain(gain: number): string {
+  if (!Number.isFinite(gain) || gain <= 0) return '−∞ dB';
+  const db = 20 * Math.log10(gain);
+  if (Math.abs(db) < 0.05) return '0.0 dB';
+  return `${db > 0 ? '+' : '−'}${Math.abs(db).toFixed(1)} dB`;
+}
+
 export function formatChannels(count: number): string {
   if (count === 1) return 'mono';
   if (count === 2) return 'stereo';
