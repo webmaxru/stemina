@@ -139,6 +139,11 @@ export {
   type ExportFormatDescriptor,
 } from './encode/audioExport';
 
+export {
+  abletonProjectFileName,
+  createAbletonProject,
+  type AbletonProjectEntry,
+} from './encode/abletonProject';
 export { createZip, zipFileName, type ZipEntry, type ZipOptions } from './encode/zip';
 
 export {

@@ -52,8 +52,9 @@ makes is fetching the model once, which it then keeps on the device.
   gain and a scrubbable transport.
 - **A slice bench.** Zoom into a stem, drag out a region, and cut it to its own
   file — snapped to zero crossings, with the fade curve drawn on the waveform.
-- **Export what a sampler wants** — WAV 16-bit or float, FLAC, MP3, or every
-  stem as a streaming ZIP.
+- **Export into the next tool** — WAV 16-bit or float, every stem as a
+  streaming ZIP, or a portable Ableton project with the stems already aligned
+  on separate audio tracks.
 - **Sessions come back.** Finished separations are already on disk, so they
   reopen in about a second without re-running the model.
 - **Memory that does not grow with the track.** Stems flush to disk as they are

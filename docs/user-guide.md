@@ -17,7 +17,8 @@ account, a plugin or a network connection after the first run.
    transport.
 5. **Cut samples.** Zoom into any stem, drag out a region, and turn it into its
    own file.
-6. **Export.** WAV (16-bit or float), FLAC, MP3, or the lot as a ZIP.
+6. **Export.** Save WAV files individually, take the lot as a ZIP, or download
+   a portable Ableton project with every stem aligned on its own audio track.
 
 The result stays on the device. Finished separations include the original
 source file and any detected BPM grid, so they can be restored with the same
@@ -84,20 +85,18 @@ the lot as a ZIP in any format the browser can encode.
 
 ## Export formats
 
-The format picker is gated by what the browser actually reports it can encode,
-rather than by a hard-coded list, so an unsupported format is explained instead
-of silently missing.
-
-| Format             | Notes                                             |
-| ------------------ | ------------------------------------------------- |
-| WAV · 16-bit       | Universal. The safe default for a sampler.        |
-| WAV · 32-bit float | Lossless at the engine's own precision.           |
-| FLAC               | Lossless, roughly half the size.                  |
-| MP3 · 320 kbps     | Lossy, for sharing rather than editing.           |
-| ZIP                | Every selected stem, stored rather than deflated. |
+| Format             | Notes                                                         |
+| ------------------ | ------------------------------------------------------------- |
+| WAV · 16-bit       | Universal. The safe default for a sampler or DAW.             |
+| WAV · 32-bit float | Lossless at the engine's own precision.                       |
+| ZIP                | Every selected stem, stored rather than deflated.             |
+| Ableton project    | A zipped project folder with an `.als` set and aligned stems. |
 
 Audio is incompressible, so the ZIP stores rather than deflates and streams
 entry by entry — a thirty-minute six-stem archive never sits in memory whole.
+The Ableton download uses the same bounded-memory path. Unzip it, then open the
+`.als` file inside the project folder; its WAV files are collected under
+`Samples/Imported`.
 
 ## Keyboard
 
