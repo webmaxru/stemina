@@ -7,6 +7,10 @@ import type { StemId } from '@stemina/separator';
  * for piano — so the legend reads as a frequency axis rather than an arbitrary
  * set of swatches. Luminance varies as well as hue, so the lanes stay
  * distinguishable without relying on colour perception alone.
+ *
+ * This array is the *display* order and is deliberately not the model's output
+ * order (`bass, drums, other, vocals, guitar, piano`, which the export is fixed
+ * to). Vocals lead because that is the stem people reach for first.
  */
 
 export interface StemDescriptor {
@@ -17,18 +21,18 @@ export interface StemDescriptor {
 }
 
 export const STEMS: readonly StemDescriptor[] = [
+  {
+    id: 'vocals',
+    label: 'Vocals',
+    hint: 'Lead and backing voices',
+    colorVar: 'var(--stem-vocals)',
+  },
   { id: 'bass', label: 'Bass', hint: 'Bass guitar and synth bass', colorVar: 'var(--stem-bass)' },
   {
     id: 'drums',
     label: 'Drums',
     hint: 'Kit, percussion and programmed drums',
     colorVar: 'var(--stem-drums)',
-  },
-  {
-    id: 'vocals',
-    label: 'Vocals',
-    hint: 'Lead and backing voices',
-    colorVar: 'var(--stem-vocals)',
   },
   {
     id: 'guitar',
@@ -51,6 +55,22 @@ export function describeStem(id: StemId): StemDescriptor {
   const found = BY_ID.get(id);
   if (!found) throw new Error(`Unknown stem "${id}".`);
   return found;
+}
+
+const DISPLAY_RANK = new Map(STEMS.map((stem, index) => [stem.id, index]));
+
+/**
+ * Sort anything keyed by stem id into display order without touching the
+ * original array. Engine order is load-bearing — `StemResult.index` is
+ * positional within the sink — so reordering is presentation only, and the
+ * objects keep their own `index`.
+ */
+export function orderForDisplay<T extends { readonly id: StemId }>(items: readonly T[]): T[] {
+  return [...items].sort(
+    (a, b) =>
+      (DISPLAY_RANK.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+      (DISPLAY_RANK.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+  );
 }
 
 /** Resolved RGB values, for canvas drawing where CSS variables cannot reach. */

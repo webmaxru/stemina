@@ -45,7 +45,7 @@
 
 .lane {
   display: grid;
-  grid-template-columns: 11.5rem minmax(0, 1fr);
+  grid-template-columns: 13.5rem minmax(0, 1fr);
   align-items: center;
   border-bottom: 1px solid var(--rule);
 }
@@ -69,6 +69,55 @@
   align-self: stretch;
   background: var(--stem);
   flex: none;
+}
+
+/*
+ * The lane head carries two rows: the name with its solo and mute keys, and a
+ * fader underneath. Stacking them keeps the column narrow enough that the
+ * waveform still owns most of the width, which is what the eye is actually
+ * reading.
+ */
+.laneBody {
+  display: grid;
+  gap: var(--s1);
+  flex: 1;
+  min-width: 0;
+}
+
+.laneTop {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.laneGain {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.laneFader {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  accent-color: var(--stem);
+}
+
+.laneFader:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.laneGainValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  color: var(--bone-faint);
+  flex: none;
+  white-space: nowrap;
 }
 
 .laneName {
@@ -221,11 +270,16 @@
 
 @media (max-width: 780px) {
   .lane {
-    grid-template-columns: 8.5rem minmax(0, 1fr);
+    grid-template-columns: 11rem minmax(0, 1fr);
   }
 
   .laneHead {
     padding: var(--s2);
+  }
+
+  /* The fader matters more than its reading when the column is this narrow. */
+  .laneGainValue {
+    display: none;
   }
 }
 
@@ -250,6 +304,11 @@
     position: absolute;
     inset-block: -0.6rem;
     inset-inline: -0.2rem;
+  }
+
+  /* A thumb needs more than the default track height to grab a fader. */
+  .laneFader {
+    height: 1.75rem;
   }
 
   .transport > .hint {

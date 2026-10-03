@@ -42,11 +42,15 @@ It does not reduce ticks; see [Ticks and hiss](audio-artifacts.md).
 ## The Mix bench
 
 The whole track on one clock. Six lanes, each with its own colour, a waveform
-drawn from precomputed peaks, and solo / mute / gain. Space plays and pauses,
-arrows scrub, `Home` returns to the start. Use **Detect BPM** to analyze the
-decoded track locally. Once detected, a sparse beat grid is drawn across the
-lanes; the guide uses every fourth, eighth or sixteenth beat depending on
-track length so it stays readable.
+drawn from precomputed peaks, and solo / mute / gain. Lanes read vocals first —
+the display order is deliberately not the model's output order, which the
+export is fixed to. Each lane carries its own fader, from silence to +3.5 dB,
+with the current level shown beside it; double-click a fader to return it to
+unity. The faders are monitoring only and do not change what is exported. Space
+plays and pauses, arrows scrub, `Home` returns to the start. Use **Detect BPM**
+to analyze the decoded track locally. Once detected, a sparse beat grid is drawn
+across the lanes; the guide uses every fourth, eighth or sixteenth beat
+depending on track length so it stays readable.
 
 ## The Slice bench
 
