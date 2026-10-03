@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import {
+  abletonProjectFileName,
+  createAbletonProject,
   createZip,
   describeFormat,
   encodeStem,
   EXPORT_FORMATS,
   stemFileName,
   zipFileName,
+  type AbletonProjectEntry,
   type ExportFormat,
   type StemId,
   type StemResult,
@@ -97,6 +100,38 @@ export function ExportPanel({ stems }: ExportPanelProps) {
     }
   };
 
+  const exportAbleton = async (): Promise<void> => {
+    setError(null);
+    const steps = stems.length + 1;
+    try {
+      async function* encoded(): AsyncGenerator<AbletonProjectEntry> {
+        for (let i = 0; i < stems.length; i++) {
+          const stem = stems[i];
+          const label = describeStem(stem.id).label;
+          const blob = await encodeOne(stem, (fraction) =>
+            setJob({ what: label, fraction: (i + fraction) / steps }),
+          );
+          yield {
+            name: stemFileName(trackName, stem.id, format),
+            label,
+            data: new Uint8Array(await blob.arrayBuffer()),
+            sampleRate: stem.sampleRate,
+            lengthSamples: stem.lengthSamples,
+          };
+        }
+      }
+
+      const ableton = await createAbletonProject(encoded(), track?.name ?? 'stemina', {
+        onProgress: (count) => setJob({ what: 'Ableton Live set', fraction: count / steps }),
+      });
+      download(ableton, abletonProjectFileName(trackName));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The Ableton export failed.');
+    } finally {
+      setJob(null);
+    }
+  };
+
   const busy = job !== null;
   return (
     <Panel title="Export" aside={<span className="eyebrow">{stems.length} stems</span>}>
@@ -151,6 +186,9 @@ export function ExportPanel({ stems }: ExportPanelProps) {
         <div className={styles.actions}>
           <Button variant="primary" disabled={busy} onClick={() => void exportAll()}>
             Save all as ZIP
+          </Button>
+          <Button variant="quiet" disabled={busy} onClick={() => void exportAbleton()}>
+            Download Ableton project
           </Button>
 
           {busy && (

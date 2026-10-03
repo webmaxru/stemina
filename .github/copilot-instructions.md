@@ -42,6 +42,10 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
 - Browser WebCodecs implementations do not provide reliable MP3 or FLAC
   encoders. The app intentionally offers only WAV exports rather than showing
   buttons that fail in normal browsers.
+- An Ableton `.als` file is gzip-compressed XML, not a ZIP archive. A portable
+  Ableton download is a ZIP containing the project folder, the `.als` set, and
+  its WAV files under `Samples/Imported/`; the set references those files with
+  project-relative paths.
 
 ## Gotchas found the hard way
 

@@ -251,6 +251,7 @@ describe('App', () => {
     for (const id of ['Bass', 'Drums', 'Vocals', 'Guitar', 'Piano', 'Other']) {
       expect(html).toContain(id);
     }
+    expect(html).toContain('Download Ableton project');
   });
 
   it('offers the persisted original as a separate Mix playback source', async () => {
