@@ -54,6 +54,11 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   Live-authored 12.0.25 fixture in `abletonLive12Template.xml`, replaces its
   track collection, and allocates fresh global pointee ids. Keep the template,
   its Live 12 version header, and the `MainTrack` vocabulary together.
+- **Every cloned `*ModulationTarget` needs a fresh global ID too.** Live may
+  report the set as corrupt with “non-unique Pointee IDs” even when the
+  generic `AutomationTarget`, `ModulationTarget` and `Pointee` IDs are unique.
+  The specialised targets (`VolumeModulationTarget`, `TransientEnvelopeModulationTarget`,
+  and the others) are part of the same pointee namespace.
 
 ## Gotchas found the hard way
 
