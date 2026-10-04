@@ -17,7 +17,7 @@ import { useSession } from '../../state/sessionStore';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { download } from '../../ui/download';
-import { describeStem, STEM_RGB } from '../../ui/stems';
+import { describeStem, orderForDisplay, STEM_RGB } from '../../ui/stems';
 import { formatDecibels, formatPercent } from '../../ui/format';
 import styles from './ExportPanel.module.css';
 
@@ -156,7 +156,7 @@ export function ExportPanel({ stems }: ExportPanelProps) {
         </div>
 
         <div className={styles.rows}>
-          {stems.map((stem) => {
+          {orderForDisplay(stems).map((stem) => {
             const meta = describeStem(stem.id);
             return (
               <div

@@ -121,6 +121,16 @@ function tone(frequency: number, gain: number): Float32Array {
   return out;
 }
 
+/**
+ * React ignores a direct `el.value = …` on a controlled input, so drive the
+ * native setter and dispatch the event the way a real drag would.
+ */
+function setRangeValue(input: HTMLInputElement, value: number): void {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  setter?.call(input, String(value));
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 /** A decoded track, shaped exactly as `decodeAudioFile` returns one. */
 function decodedTrack() {
   const left = tone(220, 0.6);
@@ -252,6 +262,46 @@ describe('App', () => {
       expect(html).toContain(id);
     }
     expect(html).toContain('Download Ableton project');
+  });
+
+  it('leads the mix lanes with vocals and gives every lane its own fader', async () => {
+    const { sink, stems } = await separated();
+    useSession.setState({
+      phase: 'complete',
+      ...decodedTrack(),
+      stems,
+      sink,
+      resultDevice: 'webgpu',
+      elapsedMs: 74_000,
+    });
+    await render();
+
+    const faders = [...document.querySelectorAll<HTMLInputElement>('input[type="range"]')].filter(
+      (input) => {
+        const label = input.getAttribute('aria-label');
+        return label !== null && label !== 'Master level' && label.endsWith(' level');
+      },
+    );
+    const labels = faders.map((input) => input.getAttribute('aria-label'));
+    expect(labels).toEqual([
+      'Vocals level',
+      'Bass level',
+      'Drums level',
+      'Guitar level',
+      'Piano level',
+      'Other level',
+    ]);
+
+    const vocals = faders[0];
+    expect(vocals?.value).toBe('1');
+    await act(async () => {
+      setRangeValue(vocals as HTMLInputElement, 0.4);
+    });
+    expect(usePlayer.getState().gains['vocals']).toBeCloseTo(0.4);
+    // The engine's own order is untouched, because the sink indexes depend on it.
+    expect(useSession.getState().stems.map((stem) => stem.id)).toEqual(
+      stems.map((stem) => stem.id),
+    );
   });
 
   it('offers the persisted original as a separate Mix playback source', async () => {

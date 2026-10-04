@@ -89,7 +89,11 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   saves iSTFT, memory and encode time; it saves _no_ GPU time. The UI says so
   rather than implying a speed-up that will not happen.
 - Stem order is fixed by the export: `bass, drums, other, vocals, guitar,
-piano`. Display order is a separate concern.
+piano`. Display order is a separate concern — `src/ui/stems.ts` owns it, leads
+  with vocals, and exposes `orderForDisplay()`. Reorder **presentation only**:
+  `StemResult.index` is positional within the sink, and `SliceStage` ties
+  `raw.lanes[index]` to the array position, so the engine array must not be
+  resorted in place.
 - Inputs are `spec_real`/`spec_imag` `[1, 2, 1025, 345]` float32; outputs are
   `[1, 6, 2, 1025, 345]`. 44.1 kHz stereo, nFft 2048, hop 512, hann,
   `center=true`, `normalized=false`.
@@ -221,6 +225,11 @@ node scripts/browser/run-app.mjs            # ORIGIN=… to test the live site
 
 Things that cost time to discover:
 
+- **`cdp.mjs` used to hardcode the Windows Chrome path**, so every harness
+  script — `run-app.mjs`, `mobile-audit.mjs`, `check-origin.mjs` — died on
+  macOS with an `ENOENT` naming `C:\Program Files\…`. It now probes a candidate
+  list and honours `CHROME=`. Add a platform rather than reintroducing a
+  constant.
 - **Worker fetches never appear on the page session.** `Network.enable` must be
   sent on each attached worker session (`Target.attachToTarget`,
   `flatten: true`). Until that was done the network picture looked complete and

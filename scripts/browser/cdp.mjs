@@ -8,11 +8,27 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+/**
+ * Where Chrome is. `CHROME=` overrides, because neither default survives a
+ * machine that installed it somewhere else — and the Windows path used to be
+ * hardcoded here, which made every harness script a no-op on macOS with an
+ * ENOENT that named a path the operator had never seen.
+ */
+const CHROME_CANDIDATES = [
+  process.env.CHROME,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+].filter((path) => typeof path === 'string' && path.length > 0);
+
+const CHROME = CHROME_CANDIDATES.find((path) => existsSync(path)) ?? CHROME_CANDIDATES[0];
 
 export async function launchChrome({
   port = 9222,

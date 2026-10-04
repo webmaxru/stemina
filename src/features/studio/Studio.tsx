@@ -6,8 +6,8 @@ import { Waveform } from '../../audio/Waveform';
 import type { PeakData } from '../../audio/peaks';
 import { Field, FieldGrid } from '../../ui/Panel';
 import { Button } from '../../ui/Button';
-import { describeStem, STEM_RGB } from '../../ui/stems';
-import { formatDecibels, formatDuration, formatTimecode } from '../../ui/format';
+import { describeStem, orderForDisplay, STEM_RGB } from '../../ui/stems';
+import { formatDecibels, formatDuration, formatGain, formatTimecode } from '../../ui/format';
 import { ExportPanel } from '../export/ExportPanel';
 import { SliceStage } from '../slice/SliceStage';
 import styles from './Studio.module.css';
@@ -72,6 +72,10 @@ export function Studio() {
     () => new Map(stems.map((stem) => [stem.id, toPeakData(stem)])),
     [stems],
   );
+
+  // Lanes read vocals-first; the engine's own order stays untouched because
+  // every stem carries the sink index the player and exporter rely on.
+  const laneStems = useMemo(() => orderForDisplay(stems), [stems]);
 
   useEffect(() => {
     // The slice bench runs its own transport and binds the same keys, so the
@@ -216,12 +220,13 @@ export function Studio() {
       ) : (
         <>
           <div className={styles.lanes}>
-            {stems.map((stem) => {
+            {laneStems.map((stem) => {
               const meta = describeStem(stem.id);
               const rgb = STEM_RGB[stem.id].join(',');
               const on = audible(stem.id, soloed, muted);
               const peaks = peakData.get(stem.id);
               if (!peaks) return null;
+              const gain = gains[stem.id] ?? 1;
 
               return (
                 <div
@@ -231,34 +236,55 @@ export function Studio() {
                 >
                   <div className={styles.laneHead}>
                     <span className={styles.laneSwatch} aria-hidden="true" />
-                    <span className={styles.laneName}>
-                      {meta.label}
-                      {stem.silent && <span className={styles.laneSilent}> · empty</span>}
-                    </span>
-                    <button
-                      type="button"
-                      className={styles.toggle}
-                      data-on={soloed.has(stem.id)}
-                      aria-pressed={soloed.has(stem.id)}
-                      aria-label={`Solo ${meta.label}`}
-                      title={`Solo ${meta.label}`}
-                      onClick={() => player.toggleSolo(stem.id)}
-                      disabled={mode !== 'mix'}
-                    >
-                      S
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.toggle} ${styles.toggleMute}`}
-                      data-on={muted.has(stem.id)}
-                      aria-pressed={muted.has(stem.id)}
-                      aria-label={`Mute ${meta.label}`}
-                      title={`Mute ${meta.label}`}
-                      onClick={() => player.toggleMute(stem.id)}
-                      disabled={mode !== 'mix'}
-                    >
-                      M
-                    </button>
+                    <div className={styles.laneBody}>
+                      <div className={styles.laneTop}>
+                        <span className={styles.laneName}>
+                          {meta.label}
+                          {stem.silent && <span className={styles.laneSilent}> · empty</span>}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.toggle}
+                          data-on={soloed.has(stem.id)}
+                          aria-pressed={soloed.has(stem.id)}
+                          aria-label={`Solo ${meta.label}`}
+                          title={`Solo ${meta.label}`}
+                          onClick={() => player.toggleSolo(stem.id)}
+                          disabled={mode !== 'mix'}
+                        >
+                          S
+                        </button>
+                        <button
+                          type="button"
+                          className={`${styles.toggle} ${styles.toggleMute}`}
+                          data-on={muted.has(stem.id)}
+                          aria-pressed={muted.has(stem.id)}
+                          aria-label={`Mute ${meta.label}`}
+                          title={`Mute ${meta.label}`}
+                          onClick={() => player.toggleMute(stem.id)}
+                          disabled={mode !== 'mix'}
+                        >
+                          M
+                        </button>
+                      </div>
+
+                      <div className={styles.laneGain}>
+                        <input
+                          type="range"
+                          className={`${styles.slider} ${styles.laneFader}`}
+                          min={0}
+                          max={1.5}
+                          step={0.01}
+                          value={gain}
+                          aria-label={`${meta.label} level`}
+                          title="Double-click to reset to unity"
+                          disabled={mode !== 'mix'}
+                          onChange={(event) => player.setGain(stem.id, Number(event.target.value))}
+                          onDoubleClick={() => player.setGain(stem.id, 1)}
+                        />
+                        <span className={styles.laneGainValue}>{formatGain(gain)}</span>
+                      </div>
+                    </div>
                   </div>
 
                   <div className={styles.laneWave}>
