@@ -58,17 +58,36 @@ describe('export formats', () => {
     expect(xml).toContain('<FreezeSequencer>');
     expect(xml).toContain('<MainTrack>');
     expect(xml).not.toContain('<MasterTrack>');
-    expect(xml.match(/<Target Value="AudioOut\/Main"/g)).toHaveLength(2);
-    expect(xml).not.toContain('<TrackSendHolder');
+    // Two stem tracks plus the template's two return tracks.
+    expect(xml.match(/<Target Value="AudioOut\/Main"/g)).toHaveLength(4);
     expect(xml.match(/<SampleRef>/g)).toHaveLength(2);
     expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - bass.wav"');
     expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - drums.wav"');
+    expect(xml.match(/<RelativePathType Value="1"/g)).toHaveLength(2);
     expect(xml.match(/<CurrentStart Value="0"/g)).toHaveLength(2);
     expect(xml.match(/<CurrentEnd Value="4"/g)).toHaveLength(2);
     expect(xml.match(/<DefaultDuration Value="88200"/g)).toHaveLength(2);
     expect(xml.match(/<DefaultSampleRate Value="44100"/g)).toHaveLength(2);
-    expect(xml.match(/<SamplesToAutoWarp Value="1"/g)).toHaveLength(2);
     expect(xml.match(/<IsSongTempoLeader Value="false"/g)).toHaveLength(2);
+
+    // Live refuses a set whose clips carry elements its schema does not know.
+    expect(xml).not.toContain('<SamplesToAutoWarp');
+    expect(xml).not.toContain('<SourceHint');
+    expect(xml).not.toContain('<IsInKey');
+
+    // Every arrangement track needs one clip slot per scene.
+    const scenes = xml.match(/<Scene Id="/g)?.length ?? 0;
+    expect(scenes).toBeGreaterThan(0);
+    for (const track of xml.match(/<ClipSlotList>[\s\S]*?<\/ClipSlotList>/g) ?? []) {
+      expect(track.match(/<ClipSlot Id="/g)).toHaveLength(scenes);
+    }
+
+    // Send knobs only balance when the template's return tracks survive.
+    const returnTracks = xml.match(/<ReturnTrack Id="/g)?.length ?? 0;
+    expect(returnTracks).toBe(2);
+    for (const sends of xml.match(/<Sends>[\s\S]*?<\/Sends>/g) ?? []) {
+      expect(sends.match(/<TrackSendHolder Id="/g)).toHaveLength(returnTracks);
+    }
 
     const pointeeIds = [
       ...xml.matchAll(/<(?:AutomationTarget|[A-Za-z]*ModulationTarget|Pointee) Id="(\d+)"/g),
@@ -76,6 +95,39 @@ describe('export formats', () => {
     expect(new Set(pointeeIds).size).toBe(pointeeIds.length);
     const nextPointeeId = Number(xml.match(/<NextPointeeId Value="(\d+)"/)?.[1]);
     expect(nextPointeeId).toBeGreaterThan(Math.max(...pointeeIds));
+  });
+
+  it('puts the vocals track first in the arrangement', async () => {
+    const zip = await createAbletonProject(
+      [
+        {
+          name: 'T - bass.wav',
+          label: 'Bass',
+          data: Uint8Array.from([1]),
+          sampleRate: 44_100,
+          lengthSamples: 4410,
+        },
+        {
+          name: 'T - vocals.wav',
+          label: 'Vocals',
+          data: Uint8Array.from([2]),
+          sampleRate: 44_100,
+          lengthSamples: 4410,
+        },
+        {
+          name: 'T - drums.wav',
+          label: 'Drums',
+          data: Uint8Array.from([3]),
+          sampleRate: 44_100,
+          lengthSamples: 4410,
+        },
+      ],
+      'T',
+    );
+    const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+    const xml = new TextDecoder().decode(gunzipSync(files['T/T.als'] as Uint8Array));
+    const names = [...xml.matchAll(/<EffectiveName Value="([^"]*)"/g)].map((match) => match[1]);
+    expect(names.slice(0, 3)).toEqual(['Vocals', 'Bass', 'Drums']);
   });
 
   it('refuses to create an Ableton project without audio tracks', async () => {

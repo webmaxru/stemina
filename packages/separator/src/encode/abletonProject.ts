@@ -66,185 +66,145 @@ function extractElement(markup: string, tag: string, fromIndex = 0): string {
   return markup.slice(start, end + endTag.length);
 }
 
-function replaceFirstValue(markup: string, tag: string, content: string | number): string {
+function replaceFirstValue(
+  markup: string,
+  tag: string,
+  content: string | number | boolean,
+): string {
   const pattern = new RegExp(`<${tag} Value="[^"]*" \\/>`);
   if (!pattern.test(markup)) throw new Error(`Ableton template is missing ${tag}.`);
   return markup.replace(pattern, value(tag, content));
 }
 
-function buildAudioClip(track: AbletonTrack): string {
+function elementRange(markup: string, tag: string, fromIndex: number): [number, number] {
+  const openPattern = new RegExp(`<${tag}(?=[\\s/>])`, 'g');
+  openPattern.lastIndex = fromIndex;
+  const first = openPattern.exec(markup);
+  if (!first) throw new Error(`Ableton template is missing <${tag}>.`);
+  if (markup.startsWith('/>', openPattern.lastIndex)) {
+    return [first.index, openPattern.lastIndex + 2];
+  }
+
+  const scan = new RegExp(`<${tag}(?=[\\s/>])|</${tag}>`, 'g');
+  scan.lastIndex = first.index;
+  let depth = 0;
+  for (let match = scan.exec(markup); match; match = scan.exec(markup)) {
+    depth += match[0].startsWith('</') ? -1 : 1;
+    if (depth === 0) return [first.index, scan.lastIndex];
+  }
+  throw new Error(`Ableton template is missing </${tag}>.`);
+}
+
+function replaceElement(markup: string, tag: string, replacement: string, fromIndex = 0): string {
+  const [start, end] = elementRange(markup, tag, fromIndex);
+  return `${markup.slice(0, start)}${replacement}${markup.slice(end)}`;
+}
+
+/**
+ * Fill in a copy of the template's own arrangement clip.
+ *
+ * Live rejects a set whose clips carry elements outside its schema, so the
+ * clip is never synthesised: a Live-authored prototype is cloned and only its
+ * values are rewritten.
+ */
+function buildAudioClip(track: AbletonTrack, index: number, clipId: number): string {
   const durationSeconds = track.lengthSamples / track.sampleRate;
   const durationBeats = (durationSeconds * PROJECT_TEMPO) / 60;
   const relativePath = `${SAMPLE_DIRECTORY}/${track.fileName}`;
-  const label = escapeXml(track.label);
-  const path = escapeXml(relativePath);
 
-  return `<AudioClip Id="0" Time="0">
-  <LomId Value="0" />
-  <LomIdView Value="0" />
-  ${value('CurrentStart', 0)}
-  ${value('CurrentEnd', durationBeats)}
-  <Loop>
-    ${value('LoopStart', 0)}
-    ${value('LoopEnd', durationBeats)}
-    ${value('StartRelative', 0)}
-    ${value('LoopOn', false)}
-    ${value('OutMarker', durationBeats)}
-    ${value('HiddenLoopStart', 0)}
-    ${value('HiddenLoopEnd', durationBeats)}
-  </Loop>
-  <Name Value="${label}" />
-  <Annotation Value="Separated locally with Stemina" />
-  ${value('Color', 0)}
-  ${value('LaunchMode', 0)}
-  ${value('LaunchQuantisation', 0)}
-  <TimeSignature>
-    <TimeSignatures>
-      <RemoteableTimeSignature Id="0">
-        ${value('Numerator', 4)}
-        ${value('Denominator', 4)}
-        ${value('Time', 0)}
-      </RemoteableTimeSignature>
-    </TimeSignatures>
-  </TimeSignature>
-  <Envelopes>
-    <Envelopes />
-  </Envelopes>
-  <ScrollerTimePreserver>
-    ${value('LeftTime', 0)}
-    ${value('RightTime', durationBeats)}
-  </ScrollerTimePreserver>
-  <TimeSelection>
-    ${value('AnchorTime', 0)}
-    ${value('OtherTime', 0)}
-  </TimeSelection>
-  ${value('Legato', false)}
-  ${value('Ram', false)}
-  <GrooveSettings>
-    ${value('GrooveId', -1)}
-  </GrooveSettings>
-  ${value('Disabled', false)}
-  ${value('VelocityAmount', 0)}
-  <FollowAction>
-    ${value('FollowTime', 4)}
-    ${value('IsLinked', true)}
-    ${value('LoopIterations', 1)}
-    ${value('FollowActionA', 4)}
-    ${value('FollowActionB', 0)}
-    ${value('FollowChanceA', 100)}
-    ${value('FollowChanceB', 0)}
-    ${value('JumpIndexA', 1)}
-    ${value('JumpIndexB', 1)}
-    ${value('FollowActionEnabled', false)}
-  </FollowAction>
-  <Grid>
-    ${value('FixedNumerator', 1)}
-    ${value('FixedDenominator', 16)}
-    ${value('GridIntervalPixel', 20)}
-    ${value('Ntoles', 2)}
-    ${value('SnapToGrid', true)}
-    ${value('Fixed', false)}
-  </Grid>
-  ${value('FreezeStart', 0)}
-  ${value('FreezeEnd', 0)}
-  ${value('IsWarped', false)}
-  ${value('TakeId', 1)}
-  ${value('IsInKey', true)}
-  <ScaleInformation>
-    ${value('Root', 0)}
-    ${value('Name', 0)}
-  </ScaleInformation>
-  <SampleRef>
-    <FileRef>
-      ${value('RelativePathType', 3)}
-      <RelativePath Value="${path}" />
-      <Path Value="" />
-      ${value('Type', 1)}
-      <LivePackName Value="" />
-      <LivePackId Value="" />
-      ${value('OriginalFileSize', track.fileSize)}
-      ${value('OriginalCrc', 0)}
-      <SourceHint Value="" />
-    </FileRef>
-    ${value('LastModDate', 0)}
-    <SourceContext />
-    ${value('SampleUsageHint', 0)}
-    ${value('DefaultDuration', track.lengthSamples)}
-    ${value('DefaultSampleRate', track.sampleRate)}
-    ${value('SamplesToAutoWarp', 1)}
-  </SampleRef>
-  <Onsets>
-    <UserOnsets />
-    ${value('HasUserOnsets', false)}
-  </Onsets>
-  ${value('WarpMode', 0)}
-  ${value('GranularityTones', 30)}
-  ${value('GranularityTexture', 65)}
-  ${value('FluctuationTexture', 25)}
-  ${value('TransientResolution', 6)}
-  ${value('TransientLoopMode', 2)}
-  ${value('TransientEnvelope', 100)}
-  ${value('ComplexProFormants', 100)}
-  ${value('ComplexProEnvelope', 128)}
-  ${value('Sync', true)}
-  ${value('HiQ', true)}
-  ${value('Fade', true)}
-  <Fades>
-    ${value('FadeInLength', 0)}
-    ${value('FadeOutLength', 0)}
-    ${value('ClipFadesAreInitialized', true)}
-    ${value('CrossfadeInState', 0)}
-    ${value('FadeInCurveSkew', 0)}
-    ${value('FadeInCurveSlope', 0)}
-    ${value('FadeOutCurveSkew', 0)}
-    ${value('FadeOutCurveSlope', 0)}
-    ${value('IsDefaultFadeIn', true)}
-    ${value('IsDefaultFadeOut', true)}
-  </Fades>
-  ${value('PitchCoarse', 0)}
-  ${value('PitchFine', 0)}
-  ${value('SampleVolume', 1)}
-  <WarpMarkers>
-    <WarpMarker Id="0" SecTime="0" BeatTime="0" />
-    <WarpMarker Id="1" SecTime="${durationSeconds}" BeatTime="${durationBeats}" />
-  </WarpMarkers>
-  <SavedWarpMarkersForStretched />
-  ${value('MarkersGenerated', true)}
-  ${value('IsSongTempoLeader', false)}
-</AudioClip>`;
+  let clip = audioClipTemplate.replace(
+    /^<AudioClip Id="\d+" Time="[^"]*">/,
+    `<AudioClip Id="${clipId}" Time="0">`,
+  );
+
+  // Unwarped clips measure their loop region in seconds and their arrangement
+  // placement in beats.
+  for (const [tag, content] of [
+    ['CurrentStart', 0],
+    ['CurrentEnd', durationBeats],
+    ['LoopStart', 0],
+    ['LoopEnd', durationSeconds],
+    ['StartRelative', 0],
+    ['LoopOn', false],
+    ['OutMarker', durationSeconds],
+    ['HiddenLoopStart', 0],
+    ['HiddenLoopEnd', durationSeconds],
+    ['Name', track.label],
+    ['Annotation', 'Separated locally with Stemina'],
+    ['Color', index],
+    ['LeftTime', 0],
+    ['RightTime', durationBeats],
+    ['FreezeStart', 0],
+    ['FreezeEnd', 0],
+    ['IsWarped', false],
+    ['RelativePathType', 1],
+    ['RelativePath', relativePath],
+    ['Path', relativePath],
+    ['LivePackName', ''],
+    ['LivePackId', ''],
+    ['OriginalFileSize', track.fileSize],
+    ['OriginalCrc', 0],
+    ['LastModDate', 0],
+    ['DefaultDuration', track.lengthSamples],
+    ['DefaultSampleRate', track.sampleRate],
+    ['Sync', false],
+    ['Fade', false],
+  ] as ReadonlyArray<readonly [string, string | number | boolean]>) {
+    clip = replaceFirstValue(clip, tag, content);
+  }
+
+  clip = replaceElement(clip, 'SourceContext', '<SourceContext />');
+  return replaceElement(
+    clip,
+    'WarpMarkers',
+    `<WarpMarkers>
+  <WarpMarker Id="0" SecTime="0" BeatTime="0" />
+  <WarpMarker Id="1" SecTime="${durationSeconds}" BeatTime="${durationBeats}" />
+</WarpMarkers>`,
+  );
 }
 
 const tracksStart = LIVE_SET_TEMPLATE.indexOf('<Tracks>');
 const tracksEnd = LIVE_SET_TEMPLATE.indexOf('</Tracks>', tracksStart);
 const audioTrackTemplate = extractElement(LIVE_SET_TEMPLATE, 'AudioTrack', tracksStart);
+const audioClipTemplate = extractElement(LIVE_SET_TEMPLATE, 'AudioClip', tracksStart);
+
+/**
+ * The template's return tracks are kept verbatim.
+ *
+ * A track carries one send knob per return track, so dropping them would leave
+ * every cloned track's sends dangling and Live would refuse the document.
+ */
+const returnTracksTemplate = (() => {
+  if (tracksStart === -1 || tracksEnd === -1) return '';
+  const inner = LIVE_SET_TEMPLATE.slice(tracksStart + '<Tracks>'.length, tracksEnd);
+  const firstReturn = inner.indexOf('<ReturnTrack ');
+  return firstReturn === -1 ? '' : inner.slice(firstReturn);
+})();
 
 function buildAudioTrack(track: AbletonTrack, index: number, allocateId: () => number): string {
   let markup = audioTrackTemplate;
   markup = markup.replace(
     /<AudioTrack Id="\d+"(?: [^>]*)?>/,
-    `<AudioTrack Id="${index + 1}" SelectedToolPanel="7" SelectedTransformationName="" SelectedGeneratorName="">`,
+    `<AudioTrack Id="${allocateId()}" SelectedToolPanel="7" SelectedTransformationName="" SelectedGeneratorName="">`,
   );
   markup = replaceFirstValue(markup, 'EffectiveName', track.label);
   markup = replaceFirstValue(markup, 'UserName', track.label);
   markup = replaceFirstValue(markup, 'MemorizedFirstClipName', track.label);
   markup = replaceFirstValue(markup, 'Color', index);
 
-  const mixer = markup.indexOf('<Mixer>');
-  markup = replaceElementFrom(markup, 'Sends', '<Sends />', mixer);
-
+  // The clip slots stay: Live expects one per scene on every track.
   const mainSequencer = markup.indexOf('<MainSequencer>');
-  markup = replaceElementFrom(markup, 'ClipSlotList', '<ClipSlotList />', mainSequencer);
-
   const arranger = markup.indexOf('<ArrangerAutomation>', mainSequencer);
   markup = replaceElementFrom(
     markup,
     'Events',
-    `<Events>\n${buildAudioClip(track)}\n</Events>`,
+    `<Events>\n${buildAudioClip(track, index, allocateId())}\n</Events>`,
     arranger,
   );
 
   return markup.replace(
-    /<(AutomationTarget|[A-Za-z]*ModulationTarget|Pointee) Id="\d+"/g,
+    /<([A-Za-z]*Target|Pointee) Id="\d+"/g,
     (_match, tag: string) => `<${tag} Id="${allocateId()}"`,
   );
 }
@@ -259,7 +219,7 @@ function buildLiveSet(tracks: readonly AbletonTrack[]): string {
   const trackMarkup = tracks
     .map((track, index) => buildAudioTrack(track, index, allocateId))
     .join('\n');
-  let liveSet = `${LIVE_SET_TEMPLATE.slice(0, tracksStart)}<Tracks>\n${trackMarkup}\n</Tracks>${LIVE_SET_TEMPLATE.slice(
+  let liveSet = `${LIVE_SET_TEMPLATE.slice(0, tracksStart)}<Tracks>\n${trackMarkup}\n${returnTracksTemplate}</Tracks>${LIVE_SET_TEMPLATE.slice(
     tracksEnd + '</Tracks>'.length,
   )}`;
 
@@ -275,6 +235,12 @@ function buildLiveSet(tracks: readonly AbletonTrack[]): string {
   liveSet = replaceFirstValue(liveSet, 'PhaseNudgeTempo', PROJECT_TEMPO);
 
   return liveSet;
+}
+
+/** Vocals lead the arrangement; everything else keeps its engine order. */
+function arrangementOrder(tracks: readonly AbletonTrack[]): readonly AbletonTrack[] {
+  const rank = (track: AbletonTrack): number => (/\bvocals?\b/i.test(track.label) ? 0 : 1);
+  return [...tracks].sort((left, right) => rank(left) - rank(right));
 }
 
 /**
@@ -312,7 +278,7 @@ export async function createAbletonProject(
 
     yield {
       name: `${safeProjectName}/${safeProjectName}.als`,
-      data: gzipSync(strToU8(buildLiveSet(tracks))),
+      data: gzipSync(strToU8(buildLiveSet(arrangementOrder(tracks)))),
     };
   }
 
