@@ -100,7 +100,8 @@ Audio is incompressible, so the ZIP stores rather than deflates and streams
 entry by entry — a thirty-minute six-stem archive never sits in memory whole.
 The Ableton download uses the same bounded-memory path. Unzip it, then open the
 `.als` file inside the project folder; its WAV files are collected under
-`Samples/Imported`.
+`Samples/Imported`. Every stem lands on its own audio track at bar 1, with the
+vocals track first, followed by the two return tracks Live expects.
 
 ## Keyboard
 

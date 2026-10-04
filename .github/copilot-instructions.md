@@ -51,19 +51,35 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   well-formed. The format carries a large graph of required track, sequencer,
   mixer, main-track and pointee state that is not described by Ableton's public
   export documentation. `abletonProject.ts` now starts from the complete
-  Live-authored 12.0.25 fixture in `abletonLive12Template.xml`, replaces its
-  track collection, and allocates fresh global pointee ids. Keep the template,
-  its Live 12 version header, and the `MainTrack` vocabulary together.
-- **Every cloned `*ModulationTarget` needs a fresh global ID too.** Live may
-  report the set as corrupt with “non-unique Pointee IDs” even when the
-  generic `AutomationTarget`, `ModulationTarget` and `Pointee` IDs are unique.
-  The specialised targets (`VolumeModulationTarget`, `TransientEnvelopeModulationTarget`,
-  and the others) are part of the same pointee namespace.
-- **Send controls must match the set's return tracks.** The Live-authored
-  fixture has two return tracks and therefore two `TrackSendHolder` elements
-  per audio track. Stemina replaces the entire track collection and emits no
-  return tracks, so cloned audio tracks must replace `<Sends>` with an empty
-  element or Live rejects the set as corrupt.
+  Live-authored 12.0.25 fixture in `abletonLive12Template.xml`, clones its audio
+  track and arrangement clip, and allocates fresh global pointee ids. Keep the
+  template, its Live 12 version header, and the `MainTrack` vocabulary together.
+- **Clone, never synthesize.** Three successive Live 12 rejections came from the
+  same mistake: deleting or inventing parts of the Live-authored fixture.
+  `abletonProject.ts` follows the approach of `webmaxru/stems2als` (the Python
+  reference CLI) — keep everything the template provides and rewrite only
+  values. Concretely, and each of these was a separate "corrupt set" dialog:
+  - **Every cloned `*Target` needs a fresh global ID.** The specialised targets
+    (`VolumeModulationTarget`, `TransientEnvelopeModulationTarget`, …) share the
+    pointee namespace with `AutomationTarget`, `ModulationTarget` and `Pointee`,
+    and a repeat is reported as “non-unique Pointee IDs”. Other `Id=`
+    attributes (`ClipSlot`, `WarpMarker`, `Scene`, …) legitimately repeat — do
+    not “fix” those.
+  - **Keep the template's `ReturnTrack`s.** A track carries one
+    `TrackSendHolder` per return track; dropping the returns gives “Track has
+    more send knobs than set has return tracks”. Insert the stem tracks _before_
+    the returns inside `<Tracks>` rather than replacing the collection.
+  - **Keep the full `ClipSlotList`.** Live wants one clip slot per scene on
+    every track, in both the main and the freeze sequencer. The template's slots
+    are already empty, so they can be cloned verbatim.
+  - **Clone the template's own `AudioClip`.** A hand-written clip that invents
+    elements Live's schema does not know (`SamplesToAutoWarp`, `SourceHint`,
+    `IsInKey`, `ScaleInformation`) is rejected. Clear `SourceContext`, set
+    `RelativePathType` to `1` for a project-relative sample, and write the loop
+    region in **seconds** while `CurrentStart`/`CurrentEnd` stay in **beats**
+    (the clip is unwarped).
+- Vocals lead the Ableton arrangement; the remaining stems keep the engine's
+  fixed order. `arrangementOrder()` in `abletonProject.ts` owns that.
 
 ## Gotchas found the hard way
 
