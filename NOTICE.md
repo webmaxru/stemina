@@ -57,6 +57,36 @@ Stemina ships the following at run time. Each retains its own licence.
 | [`react`](https://github.com/facebook/react) | User interface | MIT |
 | [`zustand`](https://github.com/pmndrs/zustand) | State management | MIT |
 
+The Ableton Live 12 project skeleton is derived from the
+[`Coestaris/alsparse`](https://github.com/Coestaris/alsparse) Live 12 test
+fixture (MIT, Copyright © 2024 CowEstaris). Stemina replaces its tracks and
+audio references at export time; retaining a complete Live-authored skeleton
+avoids emitting partial project state that Ableton cannot safely load.
+
+The fixture is distributed under the following terms:
+
+> MIT License
+>
+> Copyright (c) 2024 CowEstaris
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in
+> all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
 The ONNX Runtime WebAssembly binaries are copied into the deployed site rather
 than loaded from a CDN, so the exact bytes that run are the exact bytes that
 were built and reviewed.

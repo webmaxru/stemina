@@ -46,6 +46,14 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   Ableton download is a ZIP containing the project folder, the `.als` set, and
   its WAV files under `Samples/Imported/`; the set references those files with
   project-relative paths.
+- **Do not synthesize a minimal `.als` from a handful of observed tags.** Live
+  12.2.7 crashed while opening the first hand-built set even though its XML was
+  well-formed. The format carries a large graph of required track, sequencer,
+  mixer, main-track and pointee state that is not described by Ableton's public
+  export documentation. `abletonProject.ts` now starts from the complete
+  Live-authored 12.0.25 fixture in `abletonLive12Template.xml`, replaces its
+  track collection, and allocates fresh global pointee ids. Keep the template,
+  its Live 12 version header, and the `MainTrack` vocabulary together.
 
 ## Gotchas found the hard way
 

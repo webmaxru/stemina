@@ -47,16 +47,34 @@ describe('export formats', () => {
     expect(liveSet?.slice(0, 2)).toEqual(Uint8Array.from([0x1f, 0x8b]));
 
     const xml = new TextDecoder().decode(gunzipSync(liveSet));
-    expect(xml).toContain('<Ableton MajorVersion="5"');
+    expect(xml).toContain(
+      '<Ableton MajorVersion="5" MinorVersion="12.0_12049" SchemaChangeCount="12" Creator="Ableton Live 12.0.25"',
+    );
+    expect(xml.length).toBeGreaterThan(50_000);
     expect(xml.match(/<AudioTrack Id="/g)).toHaveLength(2);
+    expect(xml.match(/<AudioTrack Id="\d+" SelectedToolPanel="7"/g)).toHaveLength(2);
     expect(xml).toContain('<EffectiveName Value="Bass"');
     expect(xml).toContain('<EffectiveName Value="Drums &amp; percussion"');
+    expect(xml).toContain('<FreezeSequencer>');
+    expect(xml).toContain('<MainTrack>');
+    expect(xml).not.toContain('<MasterTrack>');
+    expect(xml.match(/<Target Value="AudioOut\/Main"/g)).toHaveLength(2);
+    expect(xml.match(/<SampleRef>/g)).toHaveLength(2);
     expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - bass.wav"');
     expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - drums.wav"');
     expect(xml.match(/<CurrentStart Value="0"/g)).toHaveLength(2);
     expect(xml.match(/<CurrentEnd Value="4"/g)).toHaveLength(2);
     expect(xml.match(/<DefaultDuration Value="88200"/g)).toHaveLength(2);
     expect(xml.match(/<DefaultSampleRate Value="44100"/g)).toHaveLength(2);
+    expect(xml.match(/<SamplesToAutoWarp Value="1"/g)).toHaveLength(2);
+    expect(xml.match(/<IsSongTempoLeader Value="false"/g)).toHaveLength(2);
+
+    const pointeeIds = [
+      ...xml.matchAll(/<(?:AutomationTarget|ModulationTarget|Pointee) Id="(\d+)"/g),
+    ].map((match) => Number(match[1]));
+    expect(new Set(pointeeIds).size).toBe(pointeeIds.length);
+    const nextPointeeId = Number(xml.match(/<NextPointeeId Value="(\d+)"/)?.[1]);
+    expect(nextPointeeId).toBeGreaterThan(Math.max(...pointeeIds));
   });
 
   it('refuses to create an Ableton project without audio tracks', async () => {
