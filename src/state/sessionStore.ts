@@ -108,7 +108,7 @@ interface SessionState {
   refreshSaved(): Promise<void>;
   restoreSession(id: string): Promise<void>;
   forgetSession(id: string): Promise<void>;
-  detectBpm(): Promise<void>;
+  detectBpm(): Promise<BpmDetection | null>;
 }
 
 const DEFAULT_SETTINGS: RunSettings = {
@@ -352,14 +352,14 @@ export const useSession = create<SessionState>((set, get) => ({
     const audio = get().audio;
     if (!audio) {
       set({ bpmStatus: 'failed', bpmError: 'The original audio is no longer available.' });
-      return;
+      return null;
     }
 
     const generation = ++bpmGeneration;
     set({ bpmStatus: 'running', bpmError: null });
     try {
       const bpm = await analyzeBpm(audio);
-      if (generation !== bpmGeneration) return;
+      if (generation !== bpmGeneration) return null;
       set({ bpm, bpmStatus: 'complete', bpmError: null });
       const sink = useSession.getState().sink;
       if (sink instanceof OpfsStemSink) await writeSavedBpm(sink.id, bpm);
@@ -367,11 +367,13 @@ export const useSession = create<SessionState>((set, get) => ({
         bpm: bpm.bpm,
         confidence: bpm.confidence,
       });
+      return bpm;
     } catch (error) {
-      if (generation !== bpmGeneration) return;
+      if (generation !== bpmGeneration) return null;
       const message = error instanceof Error ? error.message : 'BPM detection failed.';
       set({ bpmStatus: 'failed', bpmError: message });
       useDiagnostics.getState().note('error', message);
+      return null;
     }
   },
 

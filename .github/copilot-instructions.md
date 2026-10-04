@@ -80,6 +80,11 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
     (the clip is unwarped).
 - Vocals lead the Ableton arrangement; the remaining stems keep the engine's
   fixed order. `arrangementOrder()` in `abletonProject.ts` owns that.
+- The Ableton export detects BPM from the decoded source immediately before
+  building the set and writes that tempo into the Live Set. It also appends the
+  original decoded stereo track as the final arrangement track, marked
+  `original`/`muted`; this track must be encoded after the stems and must not
+  be sorted ahead of them.
 
 ## Gotchas found the hard way
 

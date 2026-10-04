@@ -33,8 +33,18 @@ describe('export formats', () => {
           sampleRate: 44_100,
           lengthSamples: 88_200,
         },
+        {
+          name: 'Track - original.wav',
+          label: 'Original',
+          data: Uint8Array.from([7, 8, 9]),
+          sampleRate: 44_100,
+          lengthSamples: 88_200,
+          original: true,
+          muted: true,
+        },
       ],
       'Track',
+      { tempo: 128 },
     );
 
     expect(zip.type).toBe('application/zip');
@@ -42,6 +52,7 @@ describe('export formats', () => {
     expect(Object.keys(files)).toContain('Track/Track.als');
     expect(Object.keys(files)).toContain('Track/Samples/Imported/Track - bass.wav');
     expect(Object.keys(files)).toContain('Track/Samples/Imported/Track - drums.wav');
+    expect(Object.keys(files)).toContain('Track/Samples/Imported/Track - original.wav');
 
     const liveSet = files['Track/Track.als'];
     expect(liveSet?.slice(0, 2)).toEqual(Uint8Array.from([0x1f, 0x8b]));
@@ -51,24 +62,27 @@ describe('export formats', () => {
       '<Ableton MajorVersion="5" MinorVersion="12.0_12049" SchemaChangeCount="12" Creator="Ableton Live 12.0.25"',
     );
     expect(xml.length).toBeGreaterThan(50_000);
-    expect(xml.match(/<AudioTrack Id="/g)).toHaveLength(2);
-    expect(xml.match(/<AudioTrack Id="\d+" SelectedToolPanel="7"/g)).toHaveLength(2);
+    expect(xml.match(/<AudioTrack Id="/g)).toHaveLength(3);
+    expect(xml.match(/<AudioTrack Id="\d+" SelectedToolPanel="7"/g)).toHaveLength(3);
     expect(xml).toContain('<EffectiveName Value="Bass"');
     expect(xml).toContain('<EffectiveName Value="Drums &amp; percussion"');
+    expect(xml).toContain('<EffectiveName Value="Original"');
     expect(xml).toContain('<FreezeSequencer>');
     expect(xml).toContain('<MainTrack>');
     expect(xml).not.toContain('<MasterTrack>');
     // Two stem tracks plus the template's two return tracks.
-    expect(xml.match(/<Target Value="AudioOut\/Main"/g)).toHaveLength(4);
-    expect(xml.match(/<SampleRef>/g)).toHaveLength(2);
+    expect(xml.match(/<Target Value="AudioOut\/Main"/g)).toHaveLength(5);
+    expect(xml.match(/<SampleRef>/g)).toHaveLength(3);
     expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - bass.wav"');
     expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - drums.wav"');
-    expect(xml.match(/<RelativePathType Value="1"/g)).toHaveLength(2);
-    expect(xml.match(/<CurrentStart Value="0"/g)).toHaveLength(2);
-    expect(xml.match(/<CurrentEnd Value="4"/g)).toHaveLength(2);
-    expect(xml.match(/<DefaultDuration Value="88200"/g)).toHaveLength(2);
-    expect(xml.match(/<DefaultSampleRate Value="44100"/g)).toHaveLength(2);
-    expect(xml.match(/<IsSongTempoLeader Value="false"/g)).toHaveLength(2);
+    expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - original.wav"');
+    expect(xml.match(/<RelativePathType Value="1"/g)).toHaveLength(3);
+    expect(xml.match(/<CurrentStart Value="0"/g)).toHaveLength(3);
+    expect(xml.match(/<CurrentEnd Value="4.266666666666667"/g)).toHaveLength(3);
+    expect(xml.match(/<DefaultDuration Value="88200"/g)).toHaveLength(3);
+    expect(xml.match(/<DefaultSampleRate Value="44100"/g)).toHaveLength(3);
+    expect(xml.match(/<IsSongTempoLeader Value="false"/g)).toHaveLength(3);
+    expect(xml).toContain('<Manual Value="128"');
 
     // Live refuses a set whose clips carry elements its schema does not know.
     expect(xml).not.toContain('<SamplesToAutoWarp');
@@ -88,6 +102,13 @@ describe('export formats', () => {
     for (const sends of xml.match(/<Sends>[\s\S]*?<\/Sends>/g) ?? []) {
       expect(sends.match(/<TrackSendHolder Id="/g)).toHaveLength(returnTracks);
     }
+
+    const audioTracks = [...xml.matchAll(/<AudioTrack Id="[\s\S]*?<\/AudioTrack>/g)].map(
+      (match) => match[0],
+    );
+    expect(audioTracks.at(-1)).toContain('<EffectiveName Value="Original"');
+    expect(audioTracks.at(-1)).toContain('<On>');
+    expect(audioTracks.at(-1)).toContain('<Manual Value="false"');
 
     const pointeeIds = [
       ...xml.matchAll(/<(?:AutomationTarget|[A-Za-z]*ModulationTarget|Pointee) Id="(\d+)"/g),

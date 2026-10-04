@@ -143,6 +143,7 @@ export {
   abletonProjectFileName,
   createAbletonProject,
   type AbletonProjectEntry,
+  type AbletonProjectOptions,
 } from './encode/abletonProject';
 export { createZip, zipFileName, type ZipEntry, type ZipOptions } from './encode/zip';
 

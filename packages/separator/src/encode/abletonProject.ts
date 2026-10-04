@@ -3,7 +3,7 @@ import live12TemplateSource from './abletonLive12Template.xml?raw';
 import { safeBaseName } from './audioExport';
 import { createZip, type ZipEntry, type ZipOptions } from './zip';
 
-const PROJECT_TEMPO = 120;
+const DEFAULT_PROJECT_TEMPO = 120;
 const SAMPLE_DIRECTORY = 'Samples/Imported';
 const LIVE_SET_TEMPLATE = live12TemplateSource.replace(/\r\n/g, '\n');
 
@@ -11,6 +11,12 @@ export interface AbletonProjectEntry extends ZipEntry {
   readonly label: string;
   readonly sampleRate: number;
   readonly lengthSamples: number;
+  readonly original?: boolean;
+  readonly muted?: boolean;
+}
+
+export interface AbletonProjectOptions extends ZipOptions {
+  readonly tempo?: number;
 }
 
 interface AbletonTrack {
@@ -19,6 +25,8 @@ interface AbletonTrack {
   readonly sampleRate: number;
   readonly lengthSamples: number;
   readonly fileSize: number;
+  readonly original: boolean;
+  readonly muted: boolean;
 }
 
 export function abletonProjectFileName(trackName: string): string {
@@ -107,9 +115,9 @@ function replaceElement(markup: string, tag: string, replacement: string, fromIn
  * clip is never synthesised: a Live-authored prototype is cloned and only its
  * values are rewritten.
  */
-function buildAudioClip(track: AbletonTrack, index: number, clipId: number): string {
+function buildAudioClip(track: AbletonTrack, index: number, clipId: number, tempo: number): string {
   const durationSeconds = track.lengthSamples / track.sampleRate;
-  const durationBeats = (durationSeconds * PROJECT_TEMPO) / 60;
+  const durationBeats = (durationSeconds * tempo) / 60;
   const relativePath = `${SAMPLE_DIRECTORY}/${track.fileName}`;
 
   let clip = audioClipTemplate.replace(
@@ -182,7 +190,12 @@ const returnTracksTemplate = (() => {
   return firstReturn === -1 ? '' : inner.slice(firstReturn);
 })();
 
-function buildAudioTrack(track: AbletonTrack, index: number, allocateId: () => number): string {
+function buildAudioTrack(
+  track: AbletonTrack,
+  index: number,
+  allocateId: () => number,
+  tempo: number,
+): string {
   let markup = audioTrackTemplate;
   markup = markup.replace(
     /<AudioTrack Id="\d+"(?: [^>]*)?>/,
@@ -192,6 +205,9 @@ function buildAudioTrack(track: AbletonTrack, index: number, allocateId: () => n
   markup = replaceFirstValue(markup, 'UserName', track.label);
   markup = replaceFirstValue(markup, 'MemorizedFirstClipName', track.label);
   markup = replaceFirstValue(markup, 'Color', index);
+  if (track.muted) {
+    markup = replaceFirstValue(markup, 'Manual', false);
+  }
 
   // The clip slots stay: Live expects one per scene on every track.
   const mainSequencer = markup.indexOf('<MainSequencer>');
@@ -199,7 +215,7 @@ function buildAudioTrack(track: AbletonTrack, index: number, allocateId: () => n
   markup = replaceElementFrom(
     markup,
     'Events',
-    `<Events>\n${buildAudioClip(track, index, allocateId())}\n</Events>`,
+    `<Events>\n${buildAudioClip(track, index, allocateId(), tempo)}\n</Events>`,
     arranger,
   );
 
@@ -209,7 +225,7 @@ function buildAudioTrack(track: AbletonTrack, index: number, allocateId: () => n
   );
 }
 
-function buildLiveSet(tracks: readonly AbletonTrack[]): string {
+function buildLiveSet(tracks: readonly AbletonTrack[], tempo: number): string {
   if (tracksStart === -1 || tracksEnd === -1) {
     throw new Error('Ableton template is missing its track collection.');
   }
@@ -217,29 +233,29 @@ function buildLiveSet(tracks: readonly AbletonTrack[]): string {
   let nextPointeeId = 30_000;
   const allocateId = (): number => nextPointeeId++;
   const trackMarkup = tracks
-    .map((track, index) => buildAudioTrack(track, index, allocateId))
+    .map((track, index) => buildAudioTrack(track, index, allocateId, tempo))
     .join('\n');
   let liveSet = `${LIVE_SET_TEMPLATE.slice(0, tracksStart)}<Tracks>\n${trackMarkup}\n${returnTracksTemplate}</Tracks>${LIVE_SET_TEMPLATE.slice(
     tracksEnd + '</Tracks>'.length,
   )}`;
 
   liveSet = replaceFirstValue(liveSet, 'NextPointeeId', nextPointeeId);
-  liveSet = liveSet.replace(
-    /(<Tempo>[\s\S]*?<Manual) Value="[^"]+"/,
-    `$1 Value="${PROJECT_TEMPO}"`,
-  );
+  liveSet = liveSet.replace(/(<Tempo>[\s\S]*?<Manual) Value="[^"]+"/, `$1 Value="${tempo}"`);
   liveSet = liveSet.replace(
     /<FloatEvent Id="1" Time="-63072000" Value="[^"]+" \/>/,
-    `<FloatEvent Id="1" Time="-63072000" Value="${PROJECT_TEMPO}" />`,
+    `<FloatEvent Id="1" Time="-63072000" Value="${tempo}" />`,
   );
-  liveSet = replaceFirstValue(liveSet, 'PhaseNudgeTempo', PROJECT_TEMPO);
+  liveSet = replaceFirstValue(liveSet, 'PhaseNudgeTempo', tempo);
 
   return liveSet;
 }
 
 /** Vocals lead the arrangement; everything else keeps its engine order. */
 function arrangementOrder(tracks: readonly AbletonTrack[]): readonly AbletonTrack[] {
-  const rank = (track: AbletonTrack): number => (/\bvocals?\b/i.test(track.label) ? 0 : 1);
+  const rank = (track: AbletonTrack): number => {
+    if (track.original) return 2;
+    return /\bvocals?\b/i.test(track.label) ? 0 : 1;
+  };
   return [...tracks].sort((left, right) => rank(left) - rank(right));
 }
 
@@ -253,9 +269,10 @@ function arrangementOrder(tracks: readonly AbletonTrack[]): readonly AbletonTrac
 export async function createAbletonProject(
   source: AsyncIterable<AbletonProjectEntry> | Iterable<AbletonProjectEntry>,
   projectName: string,
-  options: ZipOptions = {},
+  options: AbletonProjectOptions = {},
 ): Promise<Blob> {
   const safeProjectName = safeBaseName(projectName);
+  const tempo = options.tempo ?? DEFAULT_PROJECT_TEMPO;
   const tracks: AbletonTrack[] = [];
 
   async function* projectSource(): AsyncGenerator<ZipEntry> {
@@ -267,6 +284,8 @@ export async function createAbletonProject(
         sampleRate: entry.sampleRate,
         lengthSamples: entry.lengthSamples,
         fileSize: entry.data.byteLength,
+        original: entry.original ?? false,
+        muted: entry.muted ?? false,
       });
       yield {
         name: `${safeProjectName}/${SAMPLE_DIRECTORY}/${fileName}`,
@@ -278,7 +297,7 @@ export async function createAbletonProject(
 
     yield {
       name: `${safeProjectName}/${safeProjectName}.als`,
-      data: gzipSync(strToU8(buildLiveSet(arrangementOrder(tracks)))),
+      data: gzipSync(strToU8(buildLiveSet(arrangementOrder(tracks), tempo))),
     };
   }
 
