@@ -38,6 +38,9 @@ type Job = { readonly what: string; readonly fraction: number } | null;
 export function ExportPanel({ stems }: ExportPanelProps) {
   const sink = useSession((state) => state.sink);
   const track = useSession((state) => state.track);
+  const audio = useSession((state) => state.audio);
+  const bpm = useSession((state) => state.bpm);
+  const detectBpm = useSession((state) => state.detectBpm);
   const [format, setFormat] = useState<ExportFormat>('wav16');
   const [job, setJob] = useState<Job>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,8 +105,17 @@ export function ExportPanel({ stems }: ExportPanelProps) {
 
   const exportAbleton = async (): Promise<void> => {
     setError(null);
-    const steps = stems.length + 1;
+    const steps = stems.length + 2;
     try {
+      const detectedBpm = bpm ?? (await detectBpm());
+      if (!detectedBpm) {
+        throw new Error('BPM detection is required before creating the Ableton project.');
+      }
+      if (!audio) {
+        throw new Error('The original audio is no longer available for the Ableton project.');
+      }
+      const originalAudio = audio;
+
       async function* encoded(): AsyncGenerator<AbletonProjectEntry> {
         for (let i = 0; i < stems.length; i++) {
           const stem = stems[i];
@@ -119,9 +131,30 @@ export function ExportPanel({ stems }: ExportPanelProps) {
             lengthSamples: stem.lengthSamples,
           };
         }
+
+        const originalBlob = await encodeStem(
+          originalAudio.left,
+          originalAudio.right,
+          44100,
+          format,
+          {
+            onProgress: (fraction) =>
+              setJob({ what: 'Original track', fraction: (stems.length + fraction) / steps }),
+          },
+        );
+        yield {
+          name: `${trackName} - original.wav`,
+          label: 'Original',
+          data: new Uint8Array(await originalBlob.arrayBuffer()),
+          sampleRate: 44100,
+          lengthSamples: originalAudio.lengthSamples,
+          original: true,
+          muted: true,
+        };
       }
 
       const ableton = await createAbletonProject(encoded(), track?.name ?? 'stemina', {
+        tempo: detectedBpm.bpm,
         onProgress: (count) => setJob({ what: 'Ableton Live set', fraction: count / steps }),
       });
       download(ableton, abletonProjectFileName(trackName));
