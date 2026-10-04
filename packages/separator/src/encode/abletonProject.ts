@@ -229,6 +229,9 @@ function buildAudioTrack(track: AbletonTrack, index: number, allocateId: () => n
   markup = replaceFirstValue(markup, 'MemorizedFirstClipName', track.label);
   markup = replaceFirstValue(markup, 'Color', index);
 
+  const mixer = markup.indexOf('<Mixer>');
+  markup = replaceElementFrom(markup, 'Sends', '<Sends />', mixer);
+
   const mainSequencer = markup.indexOf('<MainSequencer>');
   markup = replaceElementFrom(markup, 'ClipSlotList', '<ClipSlotList />', mainSequencer);
 
