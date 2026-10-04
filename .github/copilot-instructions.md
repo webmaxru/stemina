@@ -59,6 +59,11 @@ node scripts/check-isolation.mjs   # post-build assertion, runs in CI
   generic `AutomationTarget`, `ModulationTarget` and `Pointee` IDs are unique.
   The specialised targets (`VolumeModulationTarget`, `TransientEnvelopeModulationTarget`,
   and the others) are part of the same pointee namespace.
+- **Send controls must match the set's return tracks.** The Live-authored
+  fixture has two return tracks and therefore two `TrackSendHolder` elements
+  per audio track. Stemina replaces the entire track collection and emits no
+  return tracks, so cloned audio tracks must replace `<Sends>` with an empty
+  element or Live rejects the set as corrupt.
 
 ## Gotchas found the hard way
 

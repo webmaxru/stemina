@@ -59,6 +59,7 @@ describe('export formats', () => {
     expect(xml).toContain('<MainTrack>');
     expect(xml).not.toContain('<MasterTrack>');
     expect(xml.match(/<Target Value="AudioOut\/Main"/g)).toHaveLength(2);
+    expect(xml).not.toContain('<TrackSendHolder');
     expect(xml.match(/<SampleRef>/g)).toHaveLength(2);
     expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - bass.wav"');
     expect(xml).toContain('<RelativePath Value="Samples/Imported/Track - drums.wav"');
