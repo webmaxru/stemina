@@ -70,7 +70,7 @@ describe('export formats', () => {
     expect(xml.match(/<IsSongTempoLeader Value="false"/g)).toHaveLength(2);
 
     const pointeeIds = [
-      ...xml.matchAll(/<(?:AutomationTarget|ModulationTarget|Pointee) Id="(\d+)"/g),
+      ...xml.matchAll(/<(?:AutomationTarget|[A-Za-z]*ModulationTarget|Pointee) Id="(\d+)"/g),
     ].map((match) => Number(match[1]));
     expect(new Set(pointeeIds).size).toBe(pointeeIds.length);
     const nextPointeeId = Number(xml.match(/<NextPointeeId Value="(\d+)"/)?.[1]);

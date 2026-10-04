@@ -241,7 +241,7 @@ function buildAudioTrack(track: AbletonTrack, index: number, allocateId: () => n
   );
 
   return markup.replace(
-    /<(AutomationTarget|ModulationTarget|Pointee) Id="\d+"/g,
+    /<(AutomationTarget|[A-Za-z]*ModulationTarget|Pointee) Id="\d+"/g,
     (_match, tag: string) => `<${tag} Id="${allocateId()}"`,
   );
 }
