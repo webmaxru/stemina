@@ -640,6 +640,11 @@ hostname set` with `cname-delegation` validates immediately and fails with
   them costs every visitor several times the run time with no error anywhere.
   Check the ORT binary by **content type and length**, never status: the SPA
   fallback answers unknown paths with `index.html` and a 200.
+- GitHub-hosted deployment jobs can remain queued without assigning a runner
+  for many minutes and may eventually be cancelled. If Verify is green but
+  Deploy is still queued, use the Azure Static Web Apps deployment token with
+  `npx @azure/static-web-apps-cli deploy dist --deployment-token <token>`,
+  then verify both the generated hostname and the custom domain.
 
 ## Wave 2 — the slice bench
 
