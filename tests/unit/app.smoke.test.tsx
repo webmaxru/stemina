@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryStemSink, diagnostic, type StemId, type StemResult } from '@stemina/separator';
 import { App } from '../../src/App';
 import { useSession } from '../../src/state/sessionStore';
+import { useQueue } from '../../src/state/queueStore';
 import { usePlayer } from '../../src/state/playerStore';
 import { useSlice } from '../../src/state/sliceStore';
 import { useDiagnostics } from '../../src/state/diagnosticsStore';
@@ -97,6 +98,7 @@ afterEach(async () => {
     savedSessions: [],
     loadTimings: null,
   });
+  useQueue.getState().resetQueue();
   useDiagnostics.getState().clear();
   useSlice.setState({
     attachedTo: null,
@@ -181,6 +183,67 @@ describe('App', () => {
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     expect(input).not.toBeNull();
     expect(input?.accept).toContain('audio');
+    expect(input?.multiple).toBe(true);
+  });
+
+  it('shows a persistent, editable queue with clear per-file status', async () => {
+    const files = [
+      new File(['one'], 'one.mp3', { type: 'audio/mpeg' }),
+      new File(['two'], 'two.mp3', { type: 'audio/mpeg' }),
+      new File(['three'], 'three.mp3', { type: 'audio/mpeg' }),
+    ];
+    useQueue.setState({
+      activeId: 'two',
+      running: true,
+      items: [
+        {
+          id: 'one',
+          file: files[0],
+          status: 'complete',
+          error: null,
+          savedSessionId: 'run-one',
+        },
+        {
+          id: 'two',
+          file: files[1],
+          status: 'processing',
+          error: null,
+          savedSessionId: 'run-two',
+        },
+        {
+          id: 'three',
+          file: files[2],
+          status: 'queued',
+          error: null,
+          savedSessionId: null,
+        },
+      ],
+    });
+    useSession.setState({
+      phase: 'running',
+      ...decodedTrack(),
+      progress: {
+        segmentsCompleted: 1,
+        segmentsTotal: 4,
+        fraction: 0.25,
+        secondsProcessed: 1,
+        secondsTotal: 4,
+        msPerSegment: 100,
+        secondsRemaining: 1,
+        realtimeFactor: 1,
+        bands: null,
+      },
+    });
+
+    const html = await render();
+    expect(html).toContain('Processing queue');
+    expect(html).toContain('one.mp3');
+    expect(html).toContain('two.mp3');
+    expect(html).toContain('three.mp3');
+    expect(html).toContain('1 of 3 finished');
+    expect(document.querySelector('[aria-label="Overall queue progress"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Move three.mp3 up"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Remove three.mp3 from queue"]')).not.toBeNull();
   });
 
   it('shows indeterminate file-reading progress', async () => {

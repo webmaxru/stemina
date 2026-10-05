@@ -48,6 +48,9 @@ makes is fetching the model once, which it then keeps on the device.
   refuses, the run continues on WebAssembly instead of failing.
 - **Works offline after the first run.** The model is cached in the Origin
   Private File System, and interrupted downloads resume where they stopped.
+- **Batch processing with an editable queue.** Add several tracks, reorder or
+  remove waiting work, monitor overall progress, and retry a failed file
+  without stopping the rest.
 - **A studio, not a download button.** Six lanes on one clock with solo, mute,
   gain and a scrubbable transport.
 - **A slice bench.** Zoom into a stem, drag out a region, and cut it to its own

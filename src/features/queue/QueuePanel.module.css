@@ -1,0 +1,160 @@
+.panel {
+  display: grid;
+  min-width: 0;
+  gap: var(--s3);
+  margin-top: var(--s5);
+  padding: var(--s4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--panel-sunk);
+}
+
+.head,
+.summary,
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+
+.head,
+.summary,
+.headActions {
+  flex-wrap: wrap;
+}
+
+.title {
+  margin-top: var(--s1);
+  font-size: var(--text-xl);
+}
+
+.headActions,
+.itemActions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.summary {
+  color: var(--bone-faint);
+  font-size: var(--text-xs);
+}
+
+.progress {
+  height: 3px;
+  overflow: hidden;
+  background: var(--rule);
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--live);
+  transition: width 200ms linear;
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.item {
+  min-height: 3.5rem;
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.item[data-status='processing'],
+.item[data-status='decoding'] {
+  background: var(--panel);
+}
+
+.position {
+  flex: 0 0 2rem;
+  color: var(--bone-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.itemBody {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.meta,
+.error {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.meta {
+  color: var(--bone-faint);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.error {
+  color: var(--live);
+}
+
+.iconButton {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--bone-dim);
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  border-color: var(--rule-bright);
+  color: var(--bone);
+}
+
+.iconButton:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .panel button {
+    min-height: 2.75rem;
+  }
+
+  .head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .headActions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .item {
+    align-items: flex-start;
+    gap: var(--s2);
+  }
+
+  .position {
+    flex-basis: 1.5rem;
+  }
+
+  .itemActions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}

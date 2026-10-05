@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useQueue } from '../../src/state/queueStore';
+import { useSession, type Phase } from '../../src/state/sessionStore';
+
+function audioFile(name: string): File {
+  return new File(['audio'], name, { type: 'audio/mpeg' });
+}
+
+const originalSession = useSession.getState();
+
+beforeEach(() => {
+  useQueue.getState().resetQueue();
+  useSession.setState({
+    phase: 'idle',
+    failure: null,
+    savedSessionId: null,
+    selectFile: originalSession.selectFile,
+    start: originalSession.start,
+    cancel: originalSession.cancel,
+    restoreSession: originalSession.restoreSession,
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  useQueue.getState().resetQueue();
+});
+
+describe('processing queue', () => {
+  it('prepares the first file and then processes every item in order', async () => {
+    const calls: string[] = [];
+
+    useSession.setState({
+      selectFile: vi.fn(async (file: File) => {
+        calls.push(`decode:${file.name}`);
+        useSession.setState({
+          phase: 'configuring',
+          savedSessionId: `run-${file.name}`,
+          failure: null,
+        });
+      }),
+      start: vi.fn(async () => {
+        const active = useQueue
+          .getState()
+          .items.find((item) => item.id === useQueue.getState().activeId);
+        calls.push(`separate:${active?.file.name}`);
+        useSession.setState({ phase: 'complete', failure: null });
+      }),
+    });
+
+    await useQueue.getState().addFiles([audioFile('one.mp3'), audioFile('two.mp3')]);
+
+    expect(useQueue.getState().items.map((item) => item.status)).toEqual(['ready', 'queued']);
+
+    await useQueue.getState().start();
+
+    expect(calls).toEqual([
+      'decode:one.mp3',
+      'separate:one.mp3',
+      'decode:two.mp3',
+      'separate:two.mp3',
+    ]);
+    expect(useQueue.getState().items.map((item) => item.status)).toEqual(['complete', 'complete']);
+    expect(useQueue.getState().running).toBe(false);
+  });
+
+  it('records a failure and continues with the next file', async () => {
+    useSession.setState({
+      selectFile: vi.fn(async (file: File) => {
+        const failed = file.name === 'broken.mp3';
+        useSession.setState({
+          phase: failed ? 'failed' : 'configuring',
+          savedSessionId: `run-${file.name}`,
+          failure: failed ? { message: 'That file is damaged.', hint: 'Try another copy.' } : null,
+        });
+      }),
+      start: vi.fn(async () => {
+        useSession.setState({ phase: 'complete', failure: null });
+      }),
+    });
+
+    await useQueue.getState().addFiles([audioFile('broken.mp3'), audioFile('good.mp3')]);
+    await useQueue.getState().start();
+
+    const [broken, good] = useQueue.getState().items;
+    expect(broken?.status).toBe('failed');
+    expect(broken?.error?.message).toBe('That file is damaged.');
+    expect(good?.status).toBe('complete');
+  });
+
+  it('allows queued files to be reordered and removed', async () => {
+    useSession.setState({
+      selectFile: vi.fn(async () => {
+        useSession.setState({ phase: 'configuring', failure: null });
+      }),
+    });
+
+    await useQueue
+      .getState()
+      .addFiles([audioFile('one.mp3'), audioFile('two.mp3'), audioFile('three.mp3')]);
+
+    const [, two, three] = useQueue.getState().items;
+    expect(two).toBeDefined();
+    expect(three).toBeDefined();
+
+    useQueue.getState().move(three.id, -1);
+    useQueue.getState().remove(two.id);
+
+    expect(useQueue.getState().items.map((item) => item.file.name)).toEqual([
+      'one.mp3',
+      'three.mp3',
+    ]);
+  });
+
+  it('retries a failed item immediately', async () => {
+    let attempts = 0;
+    useSession.setState({
+      selectFile: vi.fn(async () => {
+        attempts += 1;
+        useSession.setState({
+          phase: attempts === 1 ? 'failed' : 'configuring',
+          failure: attempts === 1 ? { message: 'Decode failed.', hint: 'Retry.' } : null,
+        });
+      }),
+    });
+
+    await useQueue.getState().addFiles([audioFile('broken.mp3')]);
+    expect(useQueue.getState().items[0]?.status).toBe('failed');
+
+    useQueue.getState().retry(useQueue.getState().items[0]?.id ?? '');
+
+    await vi.waitFor(() => expect(useQueue.getState().items[0]?.status).toBe('ready'));
+    expect(useQueue.getState().items[0]?.error).toBeNull();
+  });
+
+  it('pauses without discarding the active or pending work', async () => {
+    let finishStart: (() => void) | undefined;
+    useSession.setState({
+      selectFile: vi.fn(async () => {
+        useSession.setState({ phase: 'configuring', failure: null });
+      }),
+      start: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishStart = () => {
+              useSession.setState({ phase: 'configuring' as Phase });
+              resolve();
+            };
+          }),
+      ),
+      cancel: vi.fn(() => {
+        finishStart?.();
+      }),
+    });
+
+    await useQueue.getState().addFiles([audioFile('one.mp3'), audioFile('two.mp3')]);
+    const running = useQueue.getState().start();
+    await vi.waitFor(() => expect(useQueue.getState().running).toBe(true));
+
+    useQueue.getState().pause();
+    await running;
+
+    expect(useQueue.getState().running).toBe(false);
+    expect(useQueue.getState().items.map((item) => item.status)).toEqual(['ready', 'queued']);
+  });
+
+  it('does not replace a prepared track by opening an older result', async () => {
+    const restoreSession = vi.fn(async () => undefined);
+    useSession.setState({
+      selectFile: vi.fn(async () => {
+        useSession.setState({ phase: 'configuring', failure: null });
+      }),
+      restoreSession,
+    });
+
+    await useQueue.getState().addFiles([audioFile('ready.mp3')]);
+    useQueue.setState((state) => ({
+      items: [
+        {
+          id: 'done',
+          file: audioFile('done.mp3'),
+          status: 'complete',
+          error: null,
+          savedSessionId: 'run-done',
+        },
+        ...state.items,
+      ],
+    }));
+
+    await useQueue.getState().open('done');
+
+    expect(restoreSession).not.toHaveBeenCalled();
+    expect(useQueue.getState().items.find((item) => item.file.name === 'ready.mp3')?.status).toBe(
+      'ready',
+    );
+  });
+});

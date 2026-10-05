@@ -12,6 +12,7 @@ import { App } from './App';
 import { useSession } from './state/sessionStore';
 import { useSlice } from './state/sliceStore';
 import { useDiagnostics } from './state/diagnosticsStore';
+import { useQueue, type QueueStatus } from './state/queueStore';
 import { computePeaks } from './audio/peaks';
 
 /**
@@ -21,6 +22,52 @@ import { computePeaks } from './audio/peaks';
 
 const RATE = 44100;
 const LENGTH = RATE * 96;
+
+function previewFile(name: string, size: number): File {
+  const file = new File(['preview'], name, { type: 'audio/mpeg' });
+  Object.defineProperty(file, 'size', { value: size });
+  return file;
+}
+
+function seedQueue(activeStatus: QueueStatus): void {
+  useQueue.setState({
+    activeId: 'queue-current',
+    running: activeStatus === 'processing',
+    items: [
+      {
+        id: 'queue-done',
+        file: previewFile('midnight-vocals.mp3', 8_920_000),
+        status: 'complete',
+        error: null,
+        savedSessionId: 'run-preview-done',
+      },
+      {
+        id: 'queue-current',
+        file: previewFile('nightshift.mp3', 7_340_032),
+        status: activeStatus,
+        error: null,
+        savedSessionId: 'run-preview-current',
+      },
+      {
+        id: 'queue-next',
+        file: previewFile('last-train-home.flac', 31_400_000),
+        status: 'queued',
+        error: null,
+        savedSessionId: null,
+      },
+      {
+        id: 'queue-failed',
+        file: previewFile('damaged-demo.wav', 12_100_000),
+        status: 'failed',
+        error: {
+          message: 'That file has no readable audio track.',
+          hint: 'Try another copy.',
+        },
+        savedSessionId: null,
+      },
+    ],
+  });
+}
 
 function part(seed: number): Float32Array {
   const out = new Float32Array(LENGTH);
@@ -113,6 +160,7 @@ async function main(): Promise<void> {
         sinceUpdateMs,
       },
     });
+    if (want.has('queue')) seedQueue('processing');
     createRoot(document.getElementById('root')!).render(<App />);
     if (want.has('open')) {
       setTimeout(() => {
@@ -157,6 +205,7 @@ async function main(): Promise<void> {
     },
     inputPeaks: computePeaks(left, right),
   });
+  if (want.has('queue')) seedQueue('complete');
 
   createRoot(document.getElementById('root')!).render(<App />);
 

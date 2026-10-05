@@ -1,4 +1,5 @@
 import { useSession } from '../../state/sessionStore';
+import { useQueue } from '../../state/queueStore';
 import { DiagnosticsPanel } from '../diagnostics/DiagnosticsPanel';
 import { BandLadder } from '../../ui/BandLadder';
 import { Button } from '../../ui/Button';
@@ -46,6 +47,8 @@ export function RunStage() {
   const progress = useSession((state) => state.progress);
   const notice = useSession((state) => state.fallbackNotice);
   const cancel = useSession((state) => state.cancel);
+  const pauseQueue = useQueue((state) => state.pause);
+  const queueRunning = useQueue((state) => state.running);
   const retryOn = useSession((state) => state.retryOn);
   const device = useSession((state) => state.settings.device);
   const track = useSession((state) => state.track);
@@ -191,8 +194,8 @@ export function RunStage() {
         {notice && <p className={styles.notice}>{notice}</p>}
 
         <div className={styles.actions}>
-          <Button variant="danger" onClick={cancel}>
-            Stop
+          <Button variant="danger" onClick={queueRunning ? pauseQueue : cancel}>
+            {queueRunning ? 'Pause queue' : 'Stop'}
           </Button>
           <span className={styles.detail}>You can leave this tab open in the background.</span>
         </div>

@@ -8,6 +8,7 @@ import {
 } from '@stemina/separator';
 import { useCapability, suggestedDtype } from '../../state/capabilityStore';
 import { useSession } from '../../state/sessionStore';
+import { useQueue } from '../../state/queueStore';
 import { Waveform } from '../../audio/Waveform';
 import { Button } from '../../ui/Button';
 import { Field, FieldGrid, Panel } from '../../ui/Panel';
@@ -41,7 +42,9 @@ export function ConfigureStage() {
   const peaks = useSession((state) => state.inputPeaks);
   const settings = useSession((state) => state.settings);
   const updateSettings = useSession((state) => state.updateSettings);
-  const start = useSession((state) => state.start);
+  const startSession = useSession((state) => state.start);
+  const startQueue = useQueue((state) => state.start);
+  const queued = useQueue((state) => state.items.length > 0);
   const reset = useSession((state) => state.reset);
   const report = useCapability((state) => state.report);
 
@@ -205,8 +208,12 @@ export function ConfigureStage() {
       </div>
 
       <div className={styles.actions}>
-        <Button variant="primary" size="lg" onClick={() => void start()}>
-          Separate
+        <Button
+          variant="primary"
+          size="lg"
+          onClick={() => void (queued ? startQueue() : startSession())}
+        >
+          {queued ? 'Process queue' : 'Separate'}
         </Button>
         <span className={styles.variantNote}>
           {cachedFor(settings.dtype)

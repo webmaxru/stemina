@@ -506,6 +506,18 @@ Faking OPFS in tests is worth it — `archive.test.ts` does — but note that
 `writeJson` relies on that. A fake that only handles `Uint8Array` writes an
 empty file and every restore silently returns `null`.
 
+### Batch queue orchestration
+
+- `src/state/queueStore.ts` owns ordering and calls the existing
+  `sessionStore` actions; do not duplicate decode or separation state per queue
+  item. Only the active track is decoded, and completed results remain in OPFS.
+- A completed result must not be opened while another queue item is prepared.
+  `restoreSession()` replaces the session's decoded audio, so allowing that
+  race can process the old result under the new queue item's name.
+- Queue stop uses a generation token as well as `sessionStore.cancel()`. The
+  token prevents the async processing loop from advancing after the active
+  worker has acknowledged cancellation.
+
 ### The repo is private; the site is not
 
 `webmaxru/stemina` is private as of 2026-07-29. Static Web Apps serves the built

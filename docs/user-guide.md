@@ -5,14 +5,15 @@ account, a plugin or a network connection after the first run.
 
 ## The run
 
-1. **Open a file.** Drag it in or pick it. It is decoded and resampled to
-   44.1 kHz stereo in a worker — MP3, WAV, FLAC, M4A and OGG all work.
+1. **Open one file or a batch.** Drag tracks in or pick several at once. The
+   first is decoded and resampled to 44.1 kHz stereo in a worker — MP3, WAV,
+   FLAC, M4A and OGG all work.
 2. **Wait for the model, once.** 336 MB is fetched from Hugging Face and kept
    in the Origin Private File System. Interrupted downloads resume where they
    stopped. Every later run starts from disk.
-3. **Separate.** The track is cut into four-second segments. Each becomes a
-   complex spectrogram, goes through the model, and is turned back into audio.
-   Neighbouring segments are cross-faded so the joins are inaudible.
+3. **Separate.** Confirm the settings once. Tracks then run one at a time in
+   queue order. Each is cut into four-second segments, passed through the
+   model, reconstructed, and cross-faded.
 4. **Listen.** Six stems on one clock, with solo, mute, gain and a scrubbable
    transport.
 5. **Cut samples.** Zoom into any stem, drag out a region, and turn it into its
@@ -25,6 +26,18 @@ source file and any detected BPM grid, so they can be restored with the same
 beat tools after a reload. Finished separations are listed on the opening
 screen and reopen without re-running the model. They remain available until
 you delete them or the browser's origin storage quota requires space.
+
+## The queue
+
+The queue stays visible while files are being read, separated, or reviewed. It
+shows the active track, per-file state, completed and failed counts, and overall
+batch progress. Waiting tracks can be moved or removed; failed tracks keep
+their error and can be retried without blocking the rest of the batch. Pause
+stops the active run and leaves it ready to resume. Completed tracks can be
+opened from the queue because their stems are already stored on the device.
+
+Only one track is decoded and separated at a time. This keeps GPU and memory
+use predictable, while the loaded model is reused between tracks.
 
 ## Configure
 

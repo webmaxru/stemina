@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { handheldAdvisory } from '@stemina/separator';
 import { useSession } from '../../state/sessionStore';
+import { useQueue } from '../../state/queueStore';
 import { useCapability } from '../../state/capabilityStore';
 import { BandLadder } from '../../ui/BandLadder';
 import { SavedSessions } from './SavedSessions';
@@ -19,17 +20,16 @@ const ACCEPT = 'audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.webm,.aac';
 
 export function DropStage() {
   const phase = useSession((state) => state.phase);
-  const selectFile = useSession((state) => state.selectFile);
+  const addFiles = useQueue((state) => state.addFiles);
   const report = useCapability((state) => state.report);
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
   const accept = useCallback(
     (files: FileList | null) => {
-      const file = files?.[0];
-      if (file) void selectFile(file);
+      if (files?.length) void addFiles(files);
     },
-    [selectFile],
+    [addFiles],
   );
 
   const decoding = phase === 'decoding';
@@ -77,9 +77,9 @@ export function DropStage() {
                 accept(event.dataTransfer.files);
               }}
             >
-              <span className={styles.dropTitle}>Drop a track here</span>
+              <span className={styles.dropTitle}>Drop a track here—or a batch</span>
               <span className={styles.dropHint}>
-                MP3 · WAV · FLAC · M4A · OGG — or click to browse
+                Add one or many · MP3 · WAV · FLAC · M4A · OGG
               </span>
             </button>
 
@@ -87,6 +87,7 @@ export function DropStage() {
               ref={inputRef}
               type="file"
               accept={ACCEPT}
+              multiple
               className="visually-hidden"
               // The drop zone above is the real control. Leaving this focusable
               // gives keyboard users a second, invisible tab stop that appears
