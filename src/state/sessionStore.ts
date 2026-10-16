@@ -168,6 +168,14 @@ export function describeFallback(event: { to: string; reason: string; detail: st
   return `The graphics card could not run the model, so this switched to ${target}. It works — just slower. The log below has the details.`;
 }
 
+/**
+ * Whether a finished result is on disk and can be reopened later. A run that
+ * storage refused partway through lives only in this tab's memory.
+ */
+export function isResultSaved(sink: StemSink | null): boolean {
+  return sink instanceof OpfsStemSink && sink.persisted;
+}
+
 function describeFailure(error: unknown): FailureInfo {
   if (error instanceof DecodeError) {
     return { message: error.message, hint: error.hint };
@@ -184,6 +192,12 @@ function describeFailure(error: unknown): FailureInfo {
     }
     if (/discarded/i.test(error.message)) {
       return { message: error.message, hint: 'Start again to download a fresh copy.' };
+    }
+    if (/storage filled up/i.test(error.message)) {
+      return {
+        message: 'Storage filled up and the separated audio could not be recovered.',
+        hint: 'Free some space, or use a normal rather than a private window, then start again.',
+      };
     }
     if (/network|fetch|download/i.test(error.message)) {
       return {

@@ -35,13 +35,21 @@ export function DropStage() {
     [addFiles],
   );
 
+  const sampleInFlight = useRef(false);
+
   const trySample = useCallback(async () => {
+    // The banner and the drop zone both offer the sample, and the banner's
+    // button is never disabled, so a double click would queue it twice.
+    if (sampleInFlight.current) return;
+    sampleInFlight.current = true;
     setSampleState('loading');
     try {
       await addFiles([await loadSampleFile()]);
       setSampleState('idle');
     } catch {
       setSampleState('failed');
+    } finally {
+      sampleInFlight.current = false;
     }
   }, [addFiles]);
 

@@ -180,14 +180,66 @@ export function isOpfsWriteError(error: unknown): error is OpfsWriteError {
 export const STORAGE_FULL_MESSAGE =
   'This browser stopped accepting writes to its local storage (private windows have a small limit).';
 
-export class OpfsWriter {
+/**
+ * What every OPFS byte writer offers, whether it runs here or in a worker.
+ *
+ * `durablePosition` is the contract recovery depends on: after `abandon()`,
+ * reading the file back is guaranteed to yield at least that many of the bytes
+ * written, intact. A writable stream stages into a swap file that a quota
+ * error discards, so for it this is only what was there before it opened.
+ */
+export interface ByteWriter {
+  readonly position: number;
+  readonly durablePosition: number;
+  write(chunk: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abandon(): Promise<void>;
+}
+
+/**
+ * Read back the first `length` bytes of a file, or throw if storage cannot
+ * vouch for all of them.
+ */
+export async function readPrefix(
+  handle: FileSystemFileHandle,
+  length: number,
+): Promise<Uint8Array> {
+  if (length === 0) return new Uint8Array(0);
+  const file = await handle.getFile();
+  const bytes = new Uint8Array(await file.slice(0, length).arrayBuffer());
+  if (bytes.byteLength !== length) {
+    throw new OpfsWriteError(
+      `Only ${bytes.byteLength} of ${length} bytes could be read back from storage.`,
+      bytes.byteLength,
+    );
+  }
+  return bytes;
+}
+
+export class OpfsWriter implements ByteWriter {
   private sync: FileSystemSyncAccessHandle | null = null;
   private stream: FileSystemWritableFileStream | null = null;
   private cursor: number;
+  private committed: number;
   private closed = false;
 
   private constructor(cursor: number) {
     this.cursor = cursor;
+    this.committed = cursor;
+  }
+
+  /** Which OPFS API is in use; a stream cannot vouch for unclosed bytes. */
+  get mode(): 'sync' | 'stream' | 'closed' {
+    return this.sync ? 'sync' : this.stream ? 'stream' : 'closed';
+  }
+
+  /**
+   * Bytes guaranteed to survive `abandon()`. A sync handle writes in place, so
+   * every acknowledged byte counts. A writable stream only commits on
+   * `close()`, and a quota error discards its swap file.
+   */
+  get durablePosition(): number {
+    return this.sync ? this.cursor : this.committed;
   }
 
   /**
@@ -288,6 +340,7 @@ export class OpfsWriter {
       await this.stream.close();
       this.stream = null;
     }
+    this.committed = this.cursor;
   }
 
   /**
@@ -303,10 +356,16 @@ export class OpfsWriter {
       this.sync.flush();
       this.sync.close();
       this.sync = null;
+      this.committed = this.cursor;
     } else if (this.stream) {
       // `close()` commits the staged bytes; `abort()` would discard them and
-      // throw away a resumable prefix.
-      await this.stream.close().catch(() => undefined);
+      // throw away a resumable prefix. An errored stream (after a quota
+      // rejection) refuses to close, and then nothing it staged survives.
+      const committed = await this.stream.close().then(
+        () => true,
+        () => false,
+      );
+      if (committed) this.committed = this.cursor;
       this.stream = null;
     }
   }

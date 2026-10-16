@@ -517,6 +517,46 @@ empty file and every restore silently returns `null`.
 - Queue stop uses a generation token as well as `sessionStore.cancel()`. The
   token prevents the async processing loop from advancing after the active
   worker has acknowledged cancellation.
+- **A result that spilled to memory is not saved.** When storage fills mid-run
+  the sink keeps the stems in this tab only (`sink.persisted === false`). The
+  queue marks the item `unsaved`, sets `heldId` and stops advancing, because
+  preparing the next track would replace the only copy. "Continue queue"
+  resumes deliberately; Open is hidden for an item with no `savedSessionId`.
+
+### Storage filling up: writable streams lose everything
+
+- `createWritable()` stages into a swap file. A quota rejection **errors the
+  stream and discards the swap**, so every byte written before the failure is
+  gone — "recovering the prefix" from a stream reads an empty or zero-filled
+  file. Only `FileSystemSyncAccessHandle` writes are in the file when the call
+  returns, and sync handles exist only in **dedicated workers**.
+- So main-thread stem writers come from `sink/writerPool.ts`, which hosts them
+  in `workers/opfsWriter.worker.ts`. It falls back to an in-place writer where
+  no `Worker` exists (vitest node) or the worker will not start.
+- `ByteWriter.durablePosition` is the number of bytes that survive a failure:
+  equal to `position` for a sync handle, 0 for an uncommitted stream. Recovery
+  must read up to `durablePosition`, never `position`; a stream is committed by
+  `abandon()` only if `close()` succeeds. The model cache keeps a memory mirror
+  in stream mode and, if the prefix cannot be read back, discards the file and
+  says so — never "will resume".
+- `serveWorker` errors carry only name/message/retryable, so a write failure
+  comes back as **data** (`WriterState.error`) and is rebuilt as
+  `OpfsWriteError` with its `written` count.
+- `resolveFile(segments, name)` roots every path under `/stemina/`.
+- `.test/writer-e2e.mjs` drives the pool in real headless Chrome via the Vite
+  dev server (dynamic `import('/packages/…ts')` from `Runtime.evaluate`) and
+  checks it is worker-hosted and durable before `close()`.
+
+### Testing gotchas from the spill work
+
+- `describe.skip` still **runs the describe body**, so `parity.test.ts` throws
+  at collection when `.fixtures/reference.npz` is missing. Run
+  `npm run fixtures` once per fresh worktree (CI fetches it itself).
+- A fresh worktree has no `node_modules`; run `npm ci` first.
+- Files written by the agent's `create` tool are CRLF like the rest of the
+  tree; node patch scripts must normalise `\r\n` before matching.
+- `resample.test.ts` "however the input is chunked" can hit its 5 s timeout
+  under a fully parallel run on a busy machine; it passes alone.
 
 ### The repo is private; the site is not
 

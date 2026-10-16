@@ -1,13 +1,17 @@
 import type { StemId } from '../contract';
 import {
+  OpfsWriteError,
   OpfsWriter,
   isOpfsWriteError,
+  readPrefix,
   removeDirectory,
   resolveFile,
   writeJson,
+  type ByteWriter,
 } from '../cache/opfs';
 import { MemoryStemSink } from './memoryStemSink';
 import { StemStatistics, type StemResult, type StemSink } from './stemSink';
+import { WriterPool } from './writerPool';
 
 /**
  * What a finished session records about itself, so a later visit can reopen it.
@@ -59,6 +63,10 @@ export const SOURCE_AUDIO_NAME = 'source.audio';
 /** Bytes per stored sample; the files are flat little-endian float32. */
 const BYTES_PER_SAMPLE = Float32Array.BYTES_PER_ELEMENT;
 
+export const UNRECOVERABLE_MESSAGE =
+  'Storage filled up and the audio already separated could not be read back from it. ' +
+  'Free some space, or use a normal rather than a private window, then try again.';
+
 /**
  * Streams stems to the origin private file system as they are produced.
  *
@@ -77,7 +85,8 @@ export class OpfsStemSink implements StemSink {
   private readonly sourceName: string;
   private readonly sourceFile: Blob | null;
   private stems: readonly StemId[] = [];
-  private writers: OpfsWriter[][] = [];
+  private writers: ByteWriter[][] = [];
+  private pool: WriterPool | null = null;
   private stats: StemStatistics[] = [];
   private lengthSamples = 0;
   private sampleRate = 44100;
@@ -127,14 +136,12 @@ export class OpfsStemSink implements StemSink {
     await writeJson(this.directory, START_MARKER, { startedAt: Date.now() });
 
     this.writers = [];
+    this.pool?.terminate();
+    this.pool = new WriterPool();
     for (let index = 0; index < stems.length; index++) {
-      const channels: OpfsWriter[] = [];
+      const channels: ByteWriter[] = [];
       for (const channel of [0, 1] as const) {
-        const handle = await resolveFile(this.directory, this.fileName(index, channel), true);
-        if (!handle) {
-          throw new Error('Could not open the origin private file system for stem storage.');
-        }
-        channels.push(await OpfsWriter.open(handle, 0));
+        channels.push(await this.pool.open(this.directory, this.fileName(index, channel), 0));
       }
       this.writers.push(channels);
     }
@@ -174,18 +181,25 @@ export class OpfsStemSink implements StemSink {
   }
 
   private async spillToMemory(): Promise<MemoryStemSink> {
+    const durable: number[][] = [];
     for (const channels of this.writers) {
-      for (const writer of channels) await writer.abandon().catch(() => undefined);
+      const row: number[] = [];
+      for (const writer of channels) {
+        await writer.abandon().catch(() => undefined);
+        row.push(writer.durablePosition);
+      }
+      durable.push(row);
     }
     this.writers = [];
+    this.releasePool();
 
     const memory = new MemoryStemSink();
     await memory.begin(this.stems, this.lengthSamples, this.sampleRate);
     for (let index = 0; index < this.stems.length; index++) {
       const samples = this.written[index] ?? 0;
       if (samples === 0) continue;
-      const left = await this.readRange(index, 0, 0, samples);
-      const right = await this.readRange(index, 1, 0, samples);
+      const left = await this.recover(index, 0, samples, durable[index]?.[0] ?? 0);
+      const right = await this.recover(index, 1, samples, durable[index]?.[1] ?? 0);
       await memory.write(index, 0, left, right);
     }
 
@@ -193,6 +207,34 @@ export class OpfsStemSink implements StemSink {
     this.finished = true;
     await removeDirectory(this.directory);
     return memory;
+  }
+
+  /**
+   * Read back what storage still vouches for, or refuse. Copying a short or
+   * zero-filled prefix into memory would hand back stems whose openings had
+   * silently turned to silence, which is worse than a clear failure.
+   */
+  private async recover(
+    stemIndex: number,
+    channel: 0 | 1,
+    samples: number,
+    durableBytes: number,
+  ): Promise<Float32Array> {
+    const bytes = samples * BYTES_PER_SAMPLE;
+    const unrecoverable = (): OpfsWriteError =>
+      new OpfsWriteError(UNRECOVERABLE_MESSAGE, Math.min(durableBytes, bytes));
+    if (durableBytes < bytes) throw unrecoverable();
+    const handle = await resolveFile(this.directory, this.fileName(stemIndex, channel), false);
+    if (!handle) throw unrecoverable();
+    const prefix = await readPrefix(handle, bytes).catch(() => {
+      throw unrecoverable();
+    });
+    return new Float32Array(prefix.buffer, prefix.byteOffset, samples);
+  }
+
+  private releasePool(): void {
+    this.pool?.terminate();
+    this.pool = null;
   }
 
   async finish(): Promise<readonly StemResult[]> {
@@ -203,6 +245,8 @@ export class OpfsStemSink implements StemSink {
       for (const channels of this.writers) {
         for (const writer of channels) await writer.close();
       }
+      this.writers = [];
+      this.releasePool();
       this.finished = true;
     }
 
@@ -351,6 +395,7 @@ export class OpfsStemSink implements StemSink {
       this.finished = true;
     }
     this.writers = [];
+    this.releasePool();
     await removeDirectory(this.directory);
   }
 }

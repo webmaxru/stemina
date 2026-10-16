@@ -39,6 +39,8 @@ export function QueuePanel() {
   const retry = useQueue((state) => state.retry);
   const clearFinished = useQueue((state) => state.clearFinished);
   const open = useQueue((state) => state.open);
+  const heldId = useQueue((state) => state.heldId);
+  const start = useQueue((state) => state.start);
   const decodeProgress = useSession((state) => state.decodeProgress);
   const loadFraction = useSession((state) => state.load?.download?.fraction ?? 0);
   const runFraction = useSession((state) => state.progress?.fraction ?? 0);
@@ -71,6 +73,11 @@ export function QueuePanel() {
               Clear finished
             </Button>
           )}
+          {heldId !== null && queued.length > 0 && (
+            <Button variant="default" size="sm" onClick={() => void start()}>
+              Continue queue
+            </Button>
+          )}
           <Button variant="default" size="sm" onClick={() => inputRef.current?.click()}>
             Add tracks
           </Button>
@@ -96,7 +103,13 @@ export function QueuePanel() {
           {failed > 0 ? ` · ${failed} failed` : ''}
         </span>
         <span>
-          {running ? 'Queue running' : active?.status === 'ready' ? 'Ready to start' : 'Paused'}
+          {running
+            ? 'Queue running'
+            : heldId !== null
+              ? 'Held for export'
+              : active?.status === 'ready'
+                ? 'Ready to start'
+                : 'Paused'}
         </span>
       </div>
 
@@ -138,6 +151,14 @@ export function QueuePanel() {
                     {item.error.message} {item.error.hint}
                   </span>
                 )}
+                {item.unsaved && (
+                  <span className={styles.error} role="status">
+                    Kept in this tab only — storage was full, so it was not saved. Export it now;
+                    {item.id === heldId && queued.length > 0
+                      ? ' continuing the queue replaces it.'
+                      : ' opening another track replaces it.'}
+                  </span>
+                )}
               </span>
               <span className={styles.itemActions}>
                 {item.status === 'queued' && (
@@ -162,11 +183,11 @@ export function QueuePanel() {
                     </button>
                   </>
                 )}
-                {item.status === 'complete' && (
+                {item.status === 'complete' && item.savedSessionId !== null && (
                   <Button
                     variant="quiet"
                     size="sm"
-                    disabled={running || activeId !== null}
+                    disabled={running || activeId !== null || heldId !== null}
                     onClick={() => void open(item.id)}
                   >
                     Open

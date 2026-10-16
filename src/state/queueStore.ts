@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { useSession, type FailureInfo } from './sessionStore';
+import { isResultSaved, useSession, type FailureInfo } from './sessionStore';
 
 export type QueueStatus = 'queued' | 'decoding' | 'ready' | 'processing' | 'complete' | 'failed';
 
@@ -9,12 +9,20 @@ export interface QueueItem {
   readonly status: QueueStatus;
   readonly error: FailureInfo | null;
   readonly savedSessionId: string | null;
+  /**
+   * The result exists only in this tab's memory because storage refused it.
+   * Preparing another track would replace it, so the queue holds until the
+   * user has exported it and chooses to continue.
+   */
+  readonly unsaved: boolean;
 }
 
 interface QueueState {
   readonly items: readonly QueueItem[];
   readonly activeId: string | null;
   readonly running: boolean;
+  /** The unsaved result the queue is holding for, if any. */
+  readonly heldId: string | null;
 
   addFiles(files: Iterable<File>): Promise<void>;
   start(): Promise<void>;
@@ -46,6 +54,7 @@ function queueItem(file: File): QueueItem {
     status: 'queued',
     error: null,
     savedSessionId: null,
+    unsaved: false,
   };
 }
 
@@ -103,6 +112,7 @@ export const useQueue = create<QueueState>((set, get) => ({
   items: [],
   activeId: null,
   running: false,
+  heldId: null,
 
   async addFiles(files) {
     const additions = Array.from(files, queueItem);
@@ -110,7 +120,7 @@ export const useQueue = create<QueueState>((set, get) => ({
 
     set((state) => ({ items: [...state.items, ...additions] }));
 
-    if (get().activeId === null && !get().running) {
+    if (get().activeId === null && !get().running && get().heldId === null) {
       const run = generation;
       await prepareNext(run);
     }
@@ -120,7 +130,8 @@ export const useQueue = create<QueueState>((set, get) => ({
     if (get().running) return;
 
     const run = ++generation;
-    set({ running: true });
+    // Starting again is the user's choice to move on from a held result.
+    set({ running: true, heldId: null });
 
     while (run === generation) {
       let active = get().items.find((item) => item.id === get().activeId);
@@ -145,13 +156,21 @@ export const useQueue = create<QueueState>((set, get) => ({
 
       const session = useSession.getState();
       if (session.phase === 'complete') {
+        const saved = isResultSaved(session.sink);
         set((state) => ({
           activeId: null,
           items: updateItem(state.items, active.id, {
             status: 'complete',
-            savedSessionId: session.savedSessionId,
+            savedSessionId: saved ? session.savedSessionId : null,
+            unsaved: !saved,
           }),
         }));
+        if (!saved) {
+          // Nothing on disk to reopen later, so do not replace it with the
+          // next track until the user has had the chance to export it.
+          set({ heldId: active.id, running: false });
+          return;
+        }
       } else {
         set((state) => ({
           activeId: null,
@@ -200,30 +219,44 @@ export const useQueue = create<QueueState>((set, get) => ({
 
   remove(id) {
     const removingActive = get().activeId === id;
+    const removingHeld = get().heldId === id;
+    let removed = false;
     set((state) => {
       const item = state.items.find((candidate) => candidate.id === id);
       if (!item || item.status === 'decoding' || item.status === 'processing') return state;
+      removed = true;
       return {
         items: state.items.filter((candidate) => candidate.id !== id),
         activeId: state.activeId === id ? null : state.activeId,
+        heldId: state.heldId === id ? null : state.heldId,
       };
     });
     if (removingActive && !get().running) {
       useSession.getState().reset();
+      void prepareNext(generation);
+    } else if (removed && removingHeld && !get().running && get().activeId === null) {
       void prepareNext(generation);
     }
   },
 
   retry(id) {
     set((state) => ({
-      items: updateItem(state.items, id, { status: 'queued', error: null, savedSessionId: null }),
+      items: updateItem(state.items, id, {
+        status: 'queued',
+        error: null,
+        savedSessionId: null,
+        unsaved: false,
+      }),
     }));
-    if (!get().running && get().activeId === null) void prepareNext(generation);
+    if (!get().running && get().activeId === null && get().heldId === null) {
+      void prepareNext(generation);
+    }
   },
 
   clearFinished() {
     set((state) => ({
       items: state.items.filter((item) => item.status !== 'complete' && item.status !== 'failed'),
+      heldId: null,
     }));
   },
 
@@ -232,6 +265,7 @@ export const useQueue = create<QueueState>((set, get) => ({
     if (
       get().running ||
       get().activeId !== null ||
+      get().heldId !== null ||
       item?.status !== 'complete' ||
       !item.savedSessionId
     ) {
@@ -249,6 +283,6 @@ export const useQueue = create<QueueState>((set, get) => ({
 
   resetQueue() {
     generation += 1;
-    set({ items: [], activeId: null, running: false });
+    set({ items: [], activeId: null, running: false, heldId: null });
   },
 }));
