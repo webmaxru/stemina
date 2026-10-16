@@ -40,13 +40,38 @@ function fakeSession() {
 
 const weights = new Uint8Array(8);
 
+const fakeAdapter = { features: new Set<string>(), limits: {}, info: {} };
+
 beforeEach(() => {
   create.mockReset();
-  // WebGPU has to look present, or the backend is skipped before it can hang.
+  // WebGPU has to look present — API and an adapter — or the backend is
+  // skipped before it can hang.
   Object.defineProperty(globalThis, 'navigator', {
-    value: { gpu: { requestAdapter: async () => null } },
+    value: { gpu: { requestAdapter: async () => fakeAdapter } },
     configurable: true,
     writable: true,
+  });
+});
+
+describe('a browser with the WebGPU API but no adapter', () => {
+  it('goes straight to WebAssembly without asking the runtime to try WebGPU', async () => {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { gpu: { requestAdapter: async () => null } },
+      configurable: true,
+      writable: true,
+    });
+    const fallbacks: string[] = [];
+    create.mockImplementation(async () => fakeSession());
+
+    const session = await createSession(weights, BS_ROFORMER_SW_6STEM, {
+      device: 'auto',
+      numThreads: 4,
+      onFallback: (event) => fallbacks.push(`${event.from}->${event.to}:${event.reason}`),
+    });
+
+    expect(session.device).toBe('wasm');
+    expect(fallbacks).toEqual(['webgpu->wasm:unsupported']);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });
 

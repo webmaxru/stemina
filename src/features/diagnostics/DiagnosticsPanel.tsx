@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type DiagnosticEntry } from '@stemina/separator';
 import { useDiagnostics } from '../../state/diagnosticsStore';
+import { useSession } from '../../state/sessionStore';
 import { Button } from '../../ui/Button';
 import { download } from '../../ui/download';
 import { formatElapsed } from '../../ui/format';
@@ -96,7 +97,12 @@ export function DiagnosticsPanel({ defaultOpen = false }: DiagnosticsPanelProps)
   const rows = useMemo(() => buildRows(entries), [entries]);
   const last = rows.length > 0 ? rows[rows.length - 1] : null;
   const openGapMs = last === null ? null : Math.max(0, now - last.entry.at);
-  const waiting = openGapMs !== null && openGapMs >= GAP_THRESHOLD_MS;
+  // A silence only means something while work is in flight; after a failure or
+  // a finished run the clock would just count up forever.
+  const busy = useSession(
+    (state) => state.phase === 'decoding' || state.phase === 'loading' || state.phase === 'running',
+  );
+  const waiting = busy && openGapMs !== null && openGapMs >= GAP_THRESHOLD_MS;
 
   // Follow the tape while it is running, the way a scrolling log should.
   useEffect(() => {

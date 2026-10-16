@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * only warning a handheld gets. Both are pinned here.
  */
 
-const { detectCapabilities, handheldAdvisory } = await import('../src/capability');
+const { detectCapabilities, handheldAdvisory, preferredDtype } = await import('../src/capability');
 
 const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
@@ -174,5 +174,21 @@ describe('handheld advisory', () => {
     const report = await detectCapabilities();
     expect(report.summary).toMatch(/WebGPU is unavailable/);
     expect(handheldAdvisory(report)).toBeNull();
+  });
+});
+
+describe('preferredDtype', () => {
+  type Report = Parameters<typeof preferredDtype>[0];
+  const report = (webgpu: { available: boolean; f16: boolean }) =>
+    ({ webgpu }) as unknown as Report;
+
+  it('picks the half-size file wherever it runs: WebGPU with shader-f16, or the CPU', () => {
+    expect(preferredDtype(report({ available: true, f16: true }))).toBe('fp16');
+    // No adapter: WebAssembly computes in fp32 either way; fp16 halves the download.
+    expect(preferredDtype(report({ available: false, f16: false }))).toBe('fp16');
+  });
+
+  it('keeps fp32 on a WebGPU adapter that cannot address half precision', () => {
+    expect(preferredDtype(report({ available: true, f16: false }))).toBe('fp32');
   });
 });

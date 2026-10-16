@@ -154,6 +154,20 @@ function discardIfUnfinished(state: { phase: Phase; sink: StemSink | null }): vo
   if (state.phase !== 'complete') void state.sink?.dispose();
 }
 
+/**
+ * One plain sentence for the run screen. The runtime's own words stay in the
+ * diagnostics log, where they are useful; on the main screen a raw
+ * "Failed to get GPU adapter… --enable-unsafe-webgpu" reads like a crash.
+ */
+export function describeFallback(event: { to: string; reason: string; detail: string }): string {
+  const target = event.to === 'wasm' ? 'the CPU (WebAssembly)' : event.to;
+  if (event.reason === 'unsupported') {
+    return `No usable graphics adapter here, so this runs on ${target}. It works — just slower than on a GPU.`;
+  }
+  if (event.reason === 'requested') return `Running on ${target}, as requested.`;
+  return `The graphics card could not run the model, so this switched to ${target}. It works — just slower. The log below has the details.`;
+}
+
 function describeFailure(error: unknown): FailureInfo {
   if (error instanceof DecodeError) {
     return { message: error.message, hint: error.hint };
@@ -167,6 +181,9 @@ function describeFailure(error: unknown): FailureInfo {
         message: 'This device ran out of memory partway through.',
         hint: 'Close other tabs, or try a shorter excerpt of the track.',
       };
+    }
+    if (/discarded/i.test(error.message)) {
+      return { message: error.message, hint: 'Start again to download a fresh copy.' };
     }
     if (/network|fetch|download/i.test(error.message)) {
       return {
@@ -362,7 +379,7 @@ export const useSession = create<SessionState>((set, get) => ({
       if (generation !== bpmGeneration) return null;
       set({ bpm, bpmStatus: 'complete', bpmError: null });
       const sink = useSession.getState().sink;
-      if (sink instanceof OpfsStemSink) await writeSavedBpm(sink.id, bpm);
+      if (sink instanceof OpfsStemSink && sink.persisted) await writeSavedBpm(sink.id, bpm);
       useDiagnostics.getState().note('info', 'BPM detected', {
         bpm: bpm.bpm,
         confidence: bpm.confidence,
@@ -445,9 +462,7 @@ export const useSession = create<SessionState>((set, get) => ({
           onDiagnostic: recordDiagnostic,
           onFallback: (event) => {
             if (!current()) return;
-            set({
-              fallbackNotice: `Switched to ${event.to === 'wasm' ? 'WebAssembly' : event.to} — ${event.detail}`,
-            });
+            set({ fallbackNotice: describeFallback(event) });
           },
         });
 

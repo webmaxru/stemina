@@ -196,8 +196,9 @@ export async function createSession(
     const device = candidates[i];
     const isLast = i === candidates.length - 1;
 
-    if (device === 'webgpu' && !hasWebGpu()) {
-      const detail = 'This browser does not expose the WebGPU API.';
+    const unavailable = device === 'webgpu' ? await webGpuUnavailableReason() : null;
+    if (unavailable) {
+      const detail = unavailable;
       failures.push(`webgpu: ${detail}`);
       log?.(diagnostic('gpu', 'warn', detail));
       if (!isLast) {
@@ -265,6 +266,25 @@ export async function createSession(
 
 function hasWebGpu(): boolean {
   return typeof navigator !== 'undefined' && 'gpu' in navigator && Boolean(navigator.gpu);
+}
+
+/**
+ * Why WebGPU cannot be tried at all, or null when it can.
+ *
+ * A browser can expose `navigator.gpu` and still have no adapter to give
+ * (blocklisted driver, headless, remote desktop). Asking the runtime to build a
+ * WebGPU session there only fails after copying the weights and prints
+ * "Failed to get GPU adapter… --enable-unsafe-webgpu" at the user, so the
+ * adapter is checked first and the fallback is taken cleanly.
+ */
+async function webGpuUnavailableReason(): Promise<string | null> {
+  if (!hasWebGpu()) return 'This browser does not expose the WebGPU API.';
+  try {
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    return adapter ? null : 'No WebGPU adapter is available on this device.';
+  } catch {
+    return 'No WebGPU adapter is available on this device.';
+  }
 }
 
 /**
