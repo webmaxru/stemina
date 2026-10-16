@@ -419,10 +419,19 @@ export async function detectCapabilities(): Promise<CapabilityReport> {
 /**
  * Which weight precision to prefer given what the hardware supports.
  *
- * fp16 halves the download and the memory footprint, but only pays off when
- * the adapter can actually execute half-precision shaders; without
- * `shader-f16` the runtime would just widen everything back out.
+ * The fp16 file stores half-precision weights and casts them back to fp32
+ * inside the graph, so it runs anywhere the fp32 file does — at half the
+ * download (353 MB instead of 701 MB).
+ *
+ * - WebGPU with `shader-f16`: fp16.
+ * - WebGPU without `shader-f16`: fp32, so no half-precision tensor ever has
+ *   to touch an adapter that cannot address it.
+ * - WebAssembly: fp16. The casts are folded at load, compute is fp32 either
+ *   way, and the smaller file also stays well under the ~520 MiB a Chromium
+ *   private window will store. Verified end to end on the WASM backend
+ *   (Chrome 156, no adapter): 15 s and 8 s clips separate correctly.
  */
 export function preferredDtype(report: CapabilityReport): 'fp16' | 'fp32' {
-  return report.webgpu.available && report.webgpu.f16 ? 'fp16' : 'fp32';
+  if (report.webgpu.available) return report.webgpu.f16 ? 'fp16' : 'fp32';
+  return 'fp16';
 }

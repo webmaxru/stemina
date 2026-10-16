@@ -1,0 +1,52 @@
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  margin: 0 0 var(--s5);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--rule-bright);
+  border-left: 2px solid var(--stem-vocals);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.text {
+  margin: 0;
+  flex: 1;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--bone-dim);
+}
+
+.text strong {
+  color: var(--bone);
+}
+
+.link {
+  font: inherit;
+  color: var(--bone);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.close {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: calc(-1 * var(--s2)) calc(-1 * var(--s2)) 0 0;
+  font-size: var(--text-lg);
+  line-height: 1;
+  color: var(--bone-faint);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.close:hover,
+.close:focus-visible {
+  color: var(--bone);
+}

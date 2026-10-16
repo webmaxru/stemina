@@ -135,4 +135,9 @@
   .mark span:last-child {
     display: none;
   }
+
+  /* The chips scroll sideways on a phone; fade the edge so it reads as more. */
+  .strip {
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+  }
 }

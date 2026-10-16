@@ -202,6 +202,7 @@ describe('App', () => {
           status: 'complete',
           error: null,
           savedSessionId: 'run-one',
+          unsaved: false,
         },
         {
           id: 'two',
@@ -209,6 +210,7 @@ describe('App', () => {
           status: 'processing',
           error: null,
           savedSessionId: 'run-two',
+          unsaved: false,
         },
         {
           id: 'three',
@@ -216,6 +218,7 @@ describe('App', () => {
           status: 'queued',
           error: null,
           savedSessionId: null,
+          unsaved: false,
         },
       ],
     });
@@ -244,6 +247,44 @@ describe('App', () => {
     expect(document.querySelector('[aria-label="Overall queue progress"]')).not.toBeNull();
     expect(document.querySelector('[aria-label="Move three.mp3 up"]')).not.toBeNull();
     expect(document.querySelector('[aria-label="Remove three.mp3 from queue"]')).not.toBeNull();
+  });
+
+  it('holds the queue on a result storage could not keep', async () => {
+    const files = [
+      new File(['one'], 'one.mp3', { type: 'audio/mpeg' }),
+      new File(['two'], 'two.mp3', { type: 'audio/mpeg' }),
+    ];
+    useQueue.setState({
+      activeId: null,
+      heldId: 'one',
+      running: false,
+      items: [
+        {
+          id: 'one',
+          file: files[0],
+          status: 'complete',
+          error: null,
+          savedSessionId: null,
+          unsaved: true,
+        },
+        {
+          id: 'two',
+          file: files[1],
+          status: 'queued',
+          error: null,
+          savedSessionId: null,
+          unsaved: false,
+        },
+      ],
+    });
+
+    const html = await render();
+    expect(html).toContain('Held for export');
+    expect(html).toContain('Continue queue');
+    expect(html).toContain('continuing the queue replaces it');
+    const buttons = Array.from(document.querySelectorAll('button')).map((b) => b.textContent);
+    expect(buttons).not.toContain('Open');
+    useQueue.setState({ heldId: null, items: [] });
   });
 
   it('shows indeterminate file-reading progress', async () => {

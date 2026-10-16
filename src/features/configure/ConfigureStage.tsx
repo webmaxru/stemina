@@ -245,7 +245,11 @@ function estimateRuntime(
 ): string {
   if (!device) return 'checking device';
   const factor = (device === 'webgpu' ? 0.4 : 4) * (handheld ? 6 : 1);
-  const seconds = durationSeconds * factor;
+  // Building the graph on the CPU is a fixed cost before the first segment:
+  // about 45 s on a 4-core desktop (Chrome 156, WebAssembly). Without it an
+  // 8 s clip was quoted "well under a minute" and took 1:08.
+  const setup = device === 'webgpu' ? 0 : 45 * (handheld ? 2 : 1);
+  const seconds = durationSeconds * factor + setup;
   const hedge = handheld ? ', at a guess' : '';
   if (seconds < 60) return `well under a minute${hedge}`;
   if (seconds < 300) return `roughly ${Math.round(seconds / 60)} minutes${hedge}`;

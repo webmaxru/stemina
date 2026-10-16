@@ -40,6 +40,7 @@ function seedQueue(activeStatus: QueueStatus): void {
         status: 'complete',
         error: null,
         savedSessionId: 'run-preview-done',
+        unsaved: false,
       },
       {
         id: 'queue-current',
@@ -47,6 +48,7 @@ function seedQueue(activeStatus: QueueStatus): void {
         status: activeStatus,
         error: null,
         savedSessionId: 'run-preview-current',
+        unsaved: false,
       },
       {
         id: 'queue-next',
@@ -54,6 +56,7 @@ function seedQueue(activeStatus: QueueStatus): void {
         status: 'queued',
         error: null,
         savedSessionId: null,
+        unsaved: false,
       },
       {
         id: 'queue-failed',
@@ -64,6 +67,7 @@ function seedQueue(activeStatus: QueueStatus): void {
           hint: 'Try another copy.',
         },
         savedSessionId: null,
+        unsaved: false,
       },
     ],
   });
