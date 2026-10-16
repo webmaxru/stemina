@@ -96,6 +96,15 @@ The ONNX Runtime WebAssembly binaries are copied into the deployed site rather
 than loaded from a CDN, so the exact bytes that run are the exact bytes that
 were built and reviewed.
 
+## Sample track
+
+`public/samples/start-again-alex-beroza-excerpt.mp3` is a 15-second excerpt
+(0:24–0:39, trimmed and faded) of "Start Again" by Alex Beroza, which uses
+"The Swing State" by Subliminal and "Give it Up" by Madam Snowflake.
+Source: https://ccmixter.org/files/AlexBeroza/31670. Licensed under Creative
+Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). It is
+not covered by the MIT licence below.
+
 ## Stemina
 
 Copyright © Stemina contributors. Released under the MIT Licence.

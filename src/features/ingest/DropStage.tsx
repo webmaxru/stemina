@@ -5,6 +5,8 @@ import { useQueue } from '../../state/queueStore';
 import { useCapability } from '../../state/capabilityStore';
 import { BandLadder } from '../../ui/BandLadder';
 import { SavedSessions } from './SavedSessions';
+import { SAMPLE_TRACK, loadSampleFile } from './sample';
+import { LaunchBanner } from '../launch/LaunchBanner';
 import styles from './DropStage.module.css';
 
 /**
@@ -24,6 +26,7 @@ export function DropStage() {
   const report = useCapability((state) => state.report);
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
+  const [sampleState, setSampleState] = useState<'idle' | 'loading' | 'failed'>('idle');
 
   const accept = useCallback(
     (files: FileList | null) => {
@@ -31,6 +34,16 @@ export function DropStage() {
     },
     [addFiles],
   );
+
+  const trySample = useCallback(async () => {
+    setSampleState('loading');
+    try {
+      await addFiles([await loadSampleFile()]);
+      setSampleState('idle');
+    } catch {
+      setSampleState('failed');
+    }
+  }, [addFiles]);
 
   const decoding = phase === 'decoding';
   const advisory = report ? handheldAdvisory(report) : null;
@@ -51,6 +64,8 @@ export function DropStage() {
           Stemina pulls a track into bass, drums, vocals, guitar, piano and everything else, using a
           transformer that runs on your own graphics card. The audio never leaves this tab.
         </p>
+
+        <LaunchBanner onTrySample={() => void trySample()} />
 
         {decoding ? (
           <div className={styles.decoding} role="status" aria-live="polite">
@@ -99,6 +114,34 @@ export function DropStage() {
                 event.target.value = '';
               }}
             />
+
+            <div className={styles.sample}>
+              <button
+                type="button"
+                className={styles.sampleButton}
+                onClick={() => void trySample()}
+                disabled={sampleState === 'loading'}
+              >
+                {sampleState === 'loading'
+                  ? 'Loading the sample…'
+                  : `No track handy? Try a ${SAMPLE_TRACK.seconds}-second sample`}
+              </button>
+              <span className={styles.sampleCredit}>
+                “{SAMPLE_TRACK.title}” by {SAMPLE_TRACK.artist},{' '}
+                <a href={SAMPLE_TRACK.sourceUrl} target="_blank" rel="noreferrer noopener">
+                  ccMixter
+                </a>
+                ,{' '}
+                <a href={SAMPLE_TRACK.licenseUrl} target="_blank" rel="noreferrer noopener">
+                  {SAMPLE_TRACK.license}
+                </a>
+              </span>
+              {sampleState === 'failed' && (
+                <span className={styles.sampleError} role="alert">
+                  The sample did not load. Check the connection, or drop a file of your own.
+                </span>
+              )}
+            </div>
 
             <p className={styles.privacy}>
               Separation runs entirely on this device. The model is fetched once from Hugging Face

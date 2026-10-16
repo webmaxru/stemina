@@ -80,6 +80,54 @@
   color: var(--bone-faint);
 }
 
+.sample {
+  margin-top: var(--s4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+}
+
+.sampleButton {
+  min-height: 2.75rem;
+  padding: var(--s2) var(--s4);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bone);
+  background: transparent;
+  border: 1px solid var(--rule-bright);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease);
+}
+
+.sampleButton:hover,
+.sampleButton:focus-visible {
+  border-color: var(--bone);
+}
+
+.sampleButton:disabled {
+  cursor: progress;
+  color: var(--bone-faint);
+}
+
+.sampleCredit {
+  font-size: var(--text-xs);
+  color: var(--bone-faint);
+}
+
+.sampleCredit a {
+  color: inherit;
+}
+
+.sampleError {
+  flex-basis: 100%;
+  font-size: var(--text-sm);
+  color: var(--bone-dim);
+}
+
 .privacy {
   margin-top: var(--s5);
   font-size: var(--text-sm);

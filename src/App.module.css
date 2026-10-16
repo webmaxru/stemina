@@ -106,3 +106,10 @@
   text-transform: uppercase;
   color: var(--bone-faint);
 }
+
+.phBadge {
+  display: inline-block;
+  vertical-align: middle;
+  height: 2.25rem;
+  width: auto;
+}

@@ -13,7 +13,13 @@ import { AboutPage } from './features/about/AboutPage';
 import { QueuePanel } from './features/queue/QueuePanel';
 import { Button } from './ui/Button';
 import { useTheme } from './state/themeStore';
+import { productHuntBadge } from './features/launch/launch';
 import styles from './App.module.css';
+
+const PRODUCT_HUNT = productHuntBadge({
+  VITE_PRODUCT_HUNT_URL: import.meta.env.VITE_PRODUCT_HUNT_URL as string | undefined,
+  VITE_PRODUCT_HUNT_BADGE: import.meta.env.VITE_PRODUCT_HUNT_BADGE as string | undefined,
+});
 
 /**
  * One work surface, four states.
@@ -152,6 +158,25 @@ function Footer() {
         <a href="https://www.linkedin.com/in/webmax/" target="_blank" rel="noreferrer noopener">
           Maxim Salnikov
         </a>
+        {PRODUCT_HUNT && (
+          <>
+            {' · '}
+            {/* Off until VITE_PRODUCT_HUNT_URL is set at build time; see docs/producthunt. */}
+            <a href={PRODUCT_HUNT.url} target="_blank" rel="noreferrer noopener">
+              {PRODUCT_HUNT.image ? (
+                <img
+                  src={PRODUCT_HUNT.image}
+                  alt="Stemina on Product Hunt"
+                  width={250}
+                  height={54}
+                  className={styles.phBadge}
+                />
+              ) : (
+                'Featured on Product Hunt'
+              )}
+            </a>
+          </>
+        )}
       </p>
     </footer>
   );
