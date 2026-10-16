@@ -126,7 +126,7 @@ function stemAt(index: number): StemResult | undefined {
 /** The session directory, when the stems are on disk rather than in memory. */
 function sessionId(): string | null {
   const sink = useSession.getState().sink;
-  return sink instanceof OpfsStemSink ? sink.id : null;
+  return sink instanceof OpfsStemSink && sink.persisted ? sink.id : null;
 }
 
 function toSaved(sample: Sample): SavedSample {

@@ -1,10 +1,12 @@
 import type { StemId } from '../contract';
 import {
   OpfsWriter,
+  isOpfsWriteError,
   removeDirectory,
   resolveFile,
   writeJson,
 } from '../cache/opfs';
+import { MemoryStemSink } from './memoryStemSink';
 import { StemStatistics, type StemResult, type StemSink } from './stemSink';
 
 /**
@@ -81,6 +83,14 @@ export class OpfsStemSink implements StemSink {
   private sampleRate = 44100;
   private finished = false;
   private restored: readonly StemResult[] | null = null;
+  /**
+   * Set when storage refused a write mid-run (a private window's small OPFS
+   * allowance). Everything already written is moved here and the run carries
+   * on in memory, so the user gets complete stems instead of silent tails.
+   */
+  private memory: MemoryStemSink | null = null;
+  /** Samples of each stem known to be fully on disk (both channels). */
+  private written: number[] = [];
 
   /**
    * @param sessionId a stable identifier for this job, so a reload can find
@@ -108,6 +118,8 @@ export class OpfsStemSink implements StemSink {
     this.lengthSamples = lengthSamples;
     this.sampleRate = sampleRate;
     this.stats = stems.map(() => new StemStatistics(lengthSamples));
+    this.written = stems.map(() => 0);
+    this.memory = null;
 
     // Start from a clean directory: a half-written previous attempt with the
     // same id would otherwise leave stale audio past the new track's end.
@@ -134,6 +146,7 @@ export class OpfsStemSink implements StemSink {
     left: Float32Array,
     right: Float32Array,
   ): Promise<void> {
+    if (this.memory) return this.memory.write(stemIndex, offset, left, right);
     const target = this.writers[stemIndex];
     if (!target) throw new Error(`No such stem index: ${stemIndex}.`);
 
@@ -143,12 +156,47 @@ export class OpfsStemSink implements StemSink {
     const l = usable === left.length ? left : left.subarray(0, usable);
     const r = usable === right.length ? right : right.subarray(0, usable);
 
-    await target[0].write(new Uint8Array(l.buffer, l.byteOffset, l.byteLength));
-    await target[1].write(new Uint8Array(r.buffer, r.byteOffset, r.byteLength));
+    try {
+      await target[0].write(new Uint8Array(l.buffer, l.byteOffset, l.byteLength));
+      await target[1].write(new Uint8Array(r.buffer, r.byteOffset, r.byteLength));
+    } catch (error) {
+      if (!isOpfsWriteError(error)) throw error;
+      const memory = await this.spillToMemory();
+      return memory.write(stemIndex, offset, left, right);
+    }
     this.stats[stemIndex].observe(offset, left, right, usable);
+    this.written[stemIndex] += usable;
+  }
+
+  /** False once the run had to move to memory; such a run is not saved. */
+  get persisted(): boolean {
+    return this.memory === null;
+  }
+
+  private async spillToMemory(): Promise<MemoryStemSink> {
+    for (const channels of this.writers) {
+      for (const writer of channels) await writer.abandon().catch(() => undefined);
+    }
+    this.writers = [];
+
+    const memory = new MemoryStemSink();
+    await memory.begin(this.stems, this.lengthSamples, this.sampleRate);
+    for (let index = 0; index < this.stems.length; index++) {
+      const samples = this.written[index] ?? 0;
+      if (samples === 0) continue;
+      const left = await this.readRange(index, 0, 0, samples);
+      const right = await this.readRange(index, 1, 0, samples);
+      await memory.write(index, 0, left, right);
+    }
+
+    this.memory = memory;
+    this.finished = true;
+    await removeDirectory(this.directory);
+    return memory;
   }
 
   async finish(): Promise<readonly StemResult[]> {
+    if (this.memory) return this.memory.finish();
     if (this.restored) return this.restored;
 
     if (!this.finished) {
@@ -262,6 +310,7 @@ export class OpfsStemSink implements StemSink {
   }
 
   async read(stemIndex: number, channel: 0 | 1): Promise<Float32Array> {
+    if (this.memory) return this.memory.read(stemIndex, channel);
     const handle = await resolveFile(this.directory, this.fileName(stemIndex, channel), false);
     if (!handle) throw new Error(`Stem ${stemIndex} is no longer available in storage.`);
 
@@ -275,6 +324,7 @@ export class OpfsStemSink implements StemSink {
     start: number,
     end: number,
   ): Promise<Float32Array> {
+    if (this.memory) return this.memory.readRange(stemIndex, channel, start, end);
     const handle = await resolveFile(this.directory, this.fileName(stemIndex, channel), false);
     if (!handle) throw new Error(`Stem ${stemIndex} is no longer available in storage.`);
 
@@ -290,6 +340,10 @@ export class OpfsStemSink implements StemSink {
   }
 
   async dispose(): Promise<void> {
+    if (this.memory) {
+      await this.memory.dispose();
+      this.memory = null;
+    }
     if (!this.finished) {
       for (const channels of this.writers) {
         for (const writer of channels) await writer.abandon().catch(() => undefined);

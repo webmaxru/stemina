@@ -68,10 +68,7 @@ export async function fileSize(handle: FileSystemFileHandle): Promise<number> {
   }
 }
 
-export async function readJson<T>(
-  segments: readonly string[],
-  name: string,
-): Promise<T | null> {
+export async function readJson<T>(segments: readonly string[], name: string): Promise<T | null> {
   const handle = await resolveFile(segments, name, false);
   if (!handle) return null;
   try {
@@ -154,6 +151,35 @@ export async function listDirectories(segments: readonly string[]): Promise<stri
  * because the same code path writes both model weights (in a worker) and
  * user-triggered files (sometimes on the main thread).
  */
+/**
+ * The browser accepted fewer bytes than it was given.
+ *
+ * Chromium's private (incognito) profiles keep OPFS in memory and stop
+ * accepting writes after roughly 520 MiB, whatever `navigator.storage.estimate()`
+ * reports. The sync access handle does not throw when that happens: `write()`
+ * returns a short count (measured in Chrome 156: 4294967288, an error code cast
+ * to an unsigned integer). Treating that as success silently truncates the file,
+ * so every short write is surfaced as this error instead.
+ */
+export class OpfsWriteError extends Error {
+  /** Bytes of the failing chunk that did reach storage before it stopped. */
+  readonly written: number;
+
+  constructor(message: string, written: number, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'OpfsWriteError';
+    this.written = written;
+  }
+}
+
+export function isOpfsWriteError(error: unknown): error is OpfsWriteError {
+  return error instanceof OpfsWriteError;
+}
+
+/** The message used whenever storage stops accepting writes. */
+export const STORAGE_FULL_MESSAGE =
+  'This browser stopped accepting writes to its local storage (private windows have a small limit).';
+
 export class OpfsWriter {
   private sync: FileSystemSyncAccessHandle | null = null;
   private stream: FileSystemWritableFileStream | null = null;
@@ -199,14 +225,51 @@ export class OpfsWriter {
   async write(chunk: Uint8Array): Promise<void> {
     if (this.closed) throw new Error('Cannot write to a closed OPFS writer.');
     if (this.sync) {
-      this.sync.write(chunk, { at: this.cursor });
+      this.writeSync(this.sync, chunk);
+      return;
     } else if (this.stream) {
       // Chunks arriving from a fetch body are always backed by a plain
       // ArrayBuffer; the DOM types are merely wider than that guarantee, and
       // `FileSystemWritableFileStream` refuses the shared variant.
-      await this.stream.write(chunk as ArrayBufferView<ArrayBuffer>);
+      try {
+        await this.stream.write(chunk as ArrayBufferView<ArrayBuffer>);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+          throw new OpfsWriteError(STORAGE_FULL_MESSAGE, 0, { cause: error });
+        }
+        throw error;
+      }
     }
     this.cursor += chunk.byteLength;
+  }
+
+  /**
+   * Write through the sync handle, insisting that every byte lands.
+   *
+   * The spec lets `write()` return fewer bytes than it was given, and Chromium
+   * does exactly that when a private profile's in-memory storage fills up.
+   */
+  private writeSync(sync: FileSystemSyncAccessHandle, chunk: Uint8Array): void {
+    let done = 0;
+    while (done < chunk.byteLength) {
+      const view = done === 0 ? chunk : chunk.subarray(done);
+      let count: number;
+      try {
+        count = sync.write(view as ArrayBufferView<ArrayBuffer>, { at: this.cursor });
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+          throw new OpfsWriteError(STORAGE_FULL_MESSAGE, done, { cause: error });
+        }
+        throw error;
+      }
+      // A count outside [1, remaining] is the browser's way of saying it wrote
+      // nothing it is willing to vouch for.
+      if (!Number.isInteger(count) || count <= 0 || count > view.byteLength) {
+        throw new OpfsWriteError(STORAGE_FULL_MESSAGE, done);
+      }
+      done += count;
+      this.cursor += count;
+    }
   }
 
   /** Flush without releasing the handle, so a partial file survives a crash. */

@@ -182,6 +182,11 @@ async function init(
 
     const weights = await loadModelWeights(request.contract, request.dtype, {
       onProgress,
+      onCacheUnavailable: (reason) =>
+        log('warn', 'Could not keep the model on this device; finishing the download in memory', {
+          reason,
+          note: 'It will be downloaded again next visit. Private windows have a small storage limit.',
+        }),
       signal: controller.signal,
       ...(request.forceRefresh ? { forceRefresh: true } : {}),
     });

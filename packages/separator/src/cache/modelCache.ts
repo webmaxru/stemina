@@ -1,5 +1,13 @@
 import type { ModelContract, ModelDtype, ModelVariant } from '../contract';
-import { OpfsWriter, fileSize, readJson, removeFile, resolveFile, writeJson } from './opfs';
+import {
+  OpfsWriter,
+  fileSize,
+  isOpfsWriteError,
+  readJson,
+  removeFile,
+  resolveFile,
+  writeJson,
+} from './opfs';
 
 /**
  * Cached, resumable delivery of model weights.
@@ -46,6 +54,11 @@ export interface LoadModelOptions {
   readonly onProgress?: (progress: DownloadProgress) => void;
   /** Skip the cache entirely; used by the "re-download" recovery action. */
   readonly forceRefresh?: boolean;
+  /**
+   * Told once when the weights cannot be kept on this device and the download
+   * carries on in memory instead (for example in a private window).
+   */
+  readonly onCacheUnavailable?: (reason: string) => void;
 }
 
 /** Metadata stored alongside a partial download so it can be validated later. */
@@ -119,7 +132,7 @@ export async function loadModelWeights(
   options: LoadModelOptions = {},
 ): Promise<Uint8Array> {
   const variant = contract.variants[dtype];
-  const { signal, onProgress, forceRefresh } = options;
+  const { signal, onProgress, forceRefresh, onCacheUnavailable } = options;
 
   if (forceRefresh) await evictModel(contract, dtype);
 
@@ -155,8 +168,47 @@ export async function loadModelWeights(
   const resumable = bytesOnDisk > 0 && meta?.url === variant.url && Boolean(validator);
   const resumeFrom = resumable ? bytesOnDisk : 0;
 
-  await streamToCache(variant, handle, resumeFrom, meta, signal, onProgress);
-  return readEntireFile(handle);
+  const inMemory = await streamToCache(
+    variant,
+    handle,
+    resumeFrom,
+    meta,
+    signal,
+    onProgress,
+    onCacheUnavailable,
+  );
+  return inMemory ?? readEntireFile(handle);
+}
+
+/**
+ * Move a download that storage refused onto the heap, without fetching again.
+ *
+ * Everything already written is read back from the partial file, the file is
+ * released and deleted (it can never be completed here), and the caller keeps
+ * streaming into the returned buffer from `bytesWritten` onwards.
+ */
+async function spillToMemory(
+  variant: ModelVariant,
+  handle: FileSystemFileHandle,
+  writer: OpfsWriter,
+  bytesWritten: number,
+): Promise<Uint8Array> {
+  await writer.abandon();
+  const buffer = new Uint8Array(variant.byteLength);
+  if (bytesWritten > 0) {
+    const file = await handle.getFile();
+    const prefix = new Uint8Array(await file.slice(0, bytesWritten).arrayBuffer());
+    if (prefix.byteLength !== bytesWritten) {
+      throw new ModelDownloadError(
+        'The partly downloaded model could not be read back from storage.',
+        { retryable: true },
+      );
+    }
+    buffer.set(prefix, 0);
+  }
+  await removeFile(CACHE_DIR, variant.fileName);
+  await removeFile(CACHE_DIR, metaFileName(variant));
+  return buffer;
 }
 
 async function readEntireFile(handle: FileSystemFileHandle): Promise<Uint8Array> {
@@ -200,7 +252,8 @@ async function streamToCache(
   meta: CacheMeta | null,
   signal: AbortSignal | undefined,
   onProgress: ((progress: DownloadProgress) => void) | undefined,
-): Promise<void> {
+  onCacheUnavailable?: (reason: string) => void,
+): Promise<Uint8Array | null> {
   let response: Response;
   try {
     response = await fetch(variant.url, buildRequestInit(requestedResume, meta, signal));
@@ -276,25 +329,58 @@ async function streamToCache(
 
   report(true);
 
+  // Set once storage refuses a write: from then on the bytes go to the heap.
+  let memory: Uint8Array | null = null;
+
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       if (signal?.aborted) throw abortError();
-      await writer.write(value);
+      if (memory === null) {
+        try {
+          await writer.write(value);
+        } catch (error) {
+          if (!isOpfsWriteError(error)) throw error;
+          memory = await spillToMemory(variant, handle, writer, bytesLoaded);
+          onCacheUnavailable?.(error.message);
+        }
+      }
+      if (memory !== null) {
+        if (bytesLoaded + value.byteLength > memory.byteLength) {
+          throw new ModelDownloadError('The model host returned more data than expected.', {
+            retryable: false,
+          });
+        }
+        memory.set(value, bytesLoaded);
+      }
       bytesLoaded += value.byteLength;
       report(false);
     }
-    await writer.close();
+    if (memory === null) await writer.close();
   } catch (error) {
     // Keep the partial file: it is precisely what the next attempt resumes from.
     await writer.abandon();
     await reader.cancel().catch(() => undefined);
-    if (isAbort(error)) throw error;
-    throw new ModelDownloadError('The model download was interrupted. It will resume where it stopped.', {
-      retryable: true,
-      cause: error,
-    });
+    if (isAbort(error) || error instanceof ModelDownloadError) throw error;
+    throw new ModelDownloadError(
+      'The model download was interrupted. It will resume where it stopped.',
+      {
+        retryable: true,
+        cause: error,
+      },
+    );
+  }
+
+  if (memory !== null) {
+    if (bytesLoaded !== variant.byteLength) {
+      throw new ModelDownloadError(
+        `The download ended at ${bytesLoaded} bytes; the model is ${variant.byteLength}. Try again.`,
+        { retryable: true },
+      );
+    }
+    report(true);
+    return memory;
   }
 
   const finalSize = await fileSize(handle);
@@ -308,6 +394,7 @@ async function streamToCache(
   }
 
   report(true);
+  return null;
 }
 
 /** Whole-file fetch for environments without OPFS. */
