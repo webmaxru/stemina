@@ -28,11 +28,23 @@ jobs:
       # Built here rather than by Oryx: the app needs a specific Node version,
       # a workspace package, and a post-build assertion that the cross-origin
       # headers survived. `skip_app_build` keeps the deploy step to a copy.
+      # Optional, all off when unset. Set them as repository *variables*
+      # (Settings → Secrets and variables → Actions → Variables); none is secret.
+      # See docs/monetization/README.md.
       - name: Build
         run: npm run build
+        env:
+          VITE_SUPPORT_URL: ${{ vars.VITE_SUPPORT_URL }}
+          VITE_PRODUCT_HUNT_URL: ${{ vars.VITE_PRODUCT_HUNT_URL }}
+          VITE_PRODUCT_HUNT_BADGE: ${{ vars.VITE_PRODUCT_HUNT_BADGE }}
+          CONTENT_ADS_CLIENT: ${{ vars.CONTENT_ADS_CLIENT }}
+          CONTENT_ADS_SLOT: ${{ vars.CONTENT_ADS_SLOT }}
 
       - name: Check the build is deployable
         run: node scripts/check-isolation.mjs
+        env:
+          CONTENT_ADS_CLIENT: ${{ vars.CONTENT_ADS_CLIENT }}
+          CONTENT_ADS_SLOT: ${{ vars.CONTENT_ADS_SLOT }}
 
       - name: Deploy to Azure Static Web Apps
         uses: Azure/static-web-apps-deploy@v1

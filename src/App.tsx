@@ -14,6 +14,7 @@ import { QueuePanel } from './features/queue/QueuePanel';
 import { Button } from './ui/Button';
 import { useTheme } from './state/themeStore';
 import { productHuntBadge } from './features/launch/launch';
+import { SUPPORT } from './features/support/SupportPrompt';
 import styles from './App.module.css';
 
 const PRODUCT_HUNT = productHuntBadge({
@@ -150,7 +151,8 @@ function Footer() {
   return (
     <footer className={styles.about}>
       <p className={styles.colophon}>
-        Stemina · <a href="/about">about</a> · <a href="#qa">verify this machine</a> ·{' '}
+        Stemina · <a href="/about">about</a> · <a href="/how-to-separate-vocals/">guide</a> ·{' '}
+        <a href="/faq/">FAQ</a> · <a href="#qa">verify this machine</a> ·{' '}
         <a href="https://github.com/webmaxru/stemina" target="_blank" rel="noreferrer noopener">
           GitHub
         </a>{' '}
@@ -158,6 +160,15 @@ function Footer() {
         <a href="https://www.linkedin.com/in/webmax/" target="_blank" rel="noreferrer noopener">
           Maxim Salnikov
         </a>
+        {SUPPORT && (
+          <>
+            {' · '}
+            {/* Off until VITE_SUPPORT_URL is set at build time; a plain link, no script. */}
+            <a href={SUPPORT.url} target="_blank" rel="noopener noreferrer">
+              Support Stemina
+            </a>
+          </>
+        )}
         {PRODUCT_HUNT && (
           <>
             {' · '}

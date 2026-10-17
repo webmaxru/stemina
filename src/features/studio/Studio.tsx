@@ -10,6 +10,8 @@ import { describeStem, orderForDisplay, STEM_RGB } from '../../ui/stems';
 import { formatDecibels, formatDuration, formatGain, formatTimecode } from '../../ui/format';
 import { ExportPanel } from '../export/ExportPanel';
 import { SliceStage } from '../slice/SliceStage';
+import { SupportPrompt } from '../support/SupportPrompt';
+import { SAMPLE_TRACK } from '../ingest/sample';
 import styles from './Studio.module.css';
 
 /**
@@ -157,6 +159,12 @@ export function Studio() {
           {elapsedMs && duration ? `${(duration / (elapsedMs / 1000)).toFixed(1)}× realtime` : '—'}
         </Field>
       </FieldGrid>
+
+      <SupportPrompt
+        elapsedMs={elapsedMs}
+        isSample={track?.name === SAMPLE_TRACK.fileName}
+        stemCount={stems.length}
+      />
 
       <div className={styles.views} role="group" aria-label="Bench">
         <button
