@@ -300,6 +300,16 @@ Things that cost time to discover:
 - **`Runtime.evaluate` with `userGesture: true` grants user activation**, which
   is how you start an `AudioContext` in a headless run. `element.click()` from
   an ordinary evaluate does not resume a suspended context.
+- **That is not enough to open a `target="_blank"` link.** Even with
+  `userGesture: true`, a scripted `a.click()` opened no tab in headless Chrome
+  155, so a "does the guide link open a new tab" check fails on a correct page.
+  Dispatch a trusted click with `Input.dispatchMouseEvent`
+  (`mousePressed` + `mouseReleased` at the element's centre), then look for the
+  new page in `Target.getTargets`.
+- `run-app.mjs` must accept **"Process queue"** as well as "Separate": with the
+  batch queue the configure button changes label once a track is queued, and the
+  harness used to stop with "no Separate button". `EXIT=1` makes it close
+  Chrome and exit when the studio appears instead of waiting forever.
 - Headless `--screenshot=` needs an **absolute path with forward slashes**; a
   relative Windows path silently writes nothing. The "N bytes written to file"
   confirmation goes to **stderr**.

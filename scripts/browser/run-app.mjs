@@ -191,6 +191,8 @@ await cdp.send('DOM.setFileInputFiles', { nodeId: found.nodeId, files: [FILE] },
 log('handed over', FILE);
 
 // ---- press Separate ------------------------------------------------------
+// With the batch queue the same button reads "Process queue" once a track is
+// queued, so accept either label.
 const clickByText = (text) =>
   evalIn(`(() => {
     const b = [...document.querySelectorAll('button')].find(
@@ -201,7 +203,9 @@ const clickByText = (text) =>
 let clicked = false;
 for (let i = 0; i < 45 && !clicked; i++) {
   await new Promise((r) => setTimeout(r, 1000));
-  clicked = await clickByText('Separate').catch(() => false);
+  clicked =
+    (await clickByText('Separate').catch(() => false)) ||
+    (await clickByText('Process queue').catch(() => false));
 }
 if (!clicked) {
   log('!! no Separate button. Page says:');
@@ -317,5 +321,11 @@ while (Date.now() < deadline && !done) {
 }
 
 log(`huggingface: ${hfRequests} requests, ${(hfBytes / 1048576).toFixed(1)} MB over the wire`);
+if (process.env.EXIT === '1') {
+  log('final page:', (await evalIn('document.body.innerText')).replace(/\s+/g, ' ').slice(0, 1200));
+  cdp.close();
+  chrome.child.kill();
+  process.exit(done ? 0 : 1);
+}
 log('leaving chrome open; ctrl-c to stop');
 await new Promise(() => {});
