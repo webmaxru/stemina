@@ -21,10 +21,17 @@
 // The Chrome profile is persistent, so the 336 MB model is downloaded once.
 import { launchChrome, Cdp, openPage, pipeConsole, evaluate } from './cdp.mjs';
 import { resolve } from 'node:path';
+import { statSync } from 'node:fs';
 
 const PORT = Number(process.env.PORT ?? 8100);
 const ORIGIN = process.env.ORIGIN ?? `http://localhost:${PORT}`;
-const FILE = resolve(process.env.FILE ?? './excerpt20.mp3');
+const FILE = resolve(
+  process.env.FILE ?? './public/samples/start-again-alex-beroza-excerpt.mp3',
+);
+if (!statSync(FILE, { throwIfNoEntry: false })?.size) {
+  console.error(`FILE not found or empty: ${FILE}`);
+  process.exit(1);
+}
 const FRESH = process.env.FRESH === '1';
 const PATIENCE_MS = Number(process.env.PATIENCE_MS ?? 1_200_000);
 

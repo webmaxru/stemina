@@ -310,6 +310,11 @@ Things that cost time to discover:
   batch queue the configure button changes label once a track is queued, and the
   harness used to stop with "no Separate button". `EXIT=1` makes it close
   Chrome and exit when the studio appears instead of waiting forever.
+- `run-app.mjs` defaults `FILE` to the bundled 15 s sample in
+  `public/samples/`. The old default, `./excerpt20.mp3`, does not exist in a
+  fresh worktree; Chrome then queued a **0-byte** file and the app reported
+  "could not read excerpt20.mp3", which looks like a decode regression. The
+  harness now exits 1 up front for a missing or empty `FILE`.
 - Headless `--screenshot=` needs an **absolute path with forward slashes**; a
   relative Windows path silently writes nothing. The "N bytes written to file"
   confirmation goes to **stderr**.
