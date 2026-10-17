@@ -1,7 +1,9 @@
-import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createRequire } from 'node:module';
 import { copyFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { CONTENT_PAGES } from './src/content/pages';
+import { renderContentPage } from './src/content/render';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -73,6 +75,56 @@ function ortRuntimeAssets(): Plugin {
 }
 
 /**
+ * The guide pages (/how-to-separate-vocals/, /stem-splitter-online-free/,
+ * /faq/) are plain HTML, rendered here from `src/content/pages.ts` and written
+ * into `dist/<path>/index.html`. Static Web Apps serves a deployed file before
+ * it considers the SPA fallback, and with `trailingSlash: "auto"` it redirects
+ * `/faq` to `/faq/`, which is why every canonical ends in a slash.
+ *
+ * The pages carry no ads. They share an origin with the app, so a third-party
+ * ad script on them could read the app's origin-private file system, saved
+ * stems and original recordings included. The build refuses the old
+ * CONTENT_ADS_* switches rather than silently ignoring them; ads would need a
+ * separate origin (docs/monetization/adsense.md).
+ */
+function contentPages(): Plugin {
+  const render = (path: string): string | null => {
+    const page = CONTENT_PAGES.find((p) => p.path === path || p.path === `${path}/`);
+    return page ? renderContentPage(page, CONTENT_PAGES) : null;
+  };
+  return {
+    name: 'stemina:content-pages',
+    configResolved(resolved) {
+      const env = loadEnv(resolved.mode, resolved.root, 'CONTENT_ADS_');
+      const set = Object.keys(env).filter((key) => env[key]?.trim());
+      if (set.length > 0) {
+        throw new Error(
+          `${set.join(', ')} is set, but ads cannot be served on the app's origin: a third-party script there could read saved stems from origin-private storage. Unset it; see docs/monetization/adsense.md.`,
+        );
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0];
+        const html = render(url.replace(/index\.html$/, ''));
+        if (html === null) return next();
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(html);
+      });
+    },
+    generateBundle() {
+      for (const page of CONTENT_PAGES) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `${page.path.slice(1)}index.html`,
+          source: renderContentPage(page, CONTENT_PAGES),
+        });
+      }
+    },
+  };
+}
+
+/**
  * Cross-origin isolation is required for SharedArrayBuffer, which ONNX Runtime
  * Web needs for multi-threaded WASM. The dev server must mirror the headers
  * that `staticwebapp.config.json` sets in production, otherwise threading
@@ -88,7 +140,7 @@ const crossOriginIsolationHeaders = {
 };
 
 export default defineConfig({
-  plugins: [react(), ortRuntimeAssets()],
+  plugins: [react(), ortRuntimeAssets(), contentPages()],
   server: { headers: crossOriginIsolationHeaders },
   preview: { headers: crossOriginIsolationHeaders },
   worker: { format: 'es' },

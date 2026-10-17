@@ -53,8 +53,8 @@ roughly an order of magnitude.
 
 If it says WebGPU and it is still slow, that may simply be the device: the
 slowest machine profiled here — an integrated Intel Iris Xe — takes about 17.6 s
-per four-second segment, four to six times slower than real time. A four-minute
-track is sixty segments.
+per four-second segment. At the default 25 % overlap each segment advances three
+seconds, so a four-minute track is 80 segments — about 23½ minutes there.
 
 Raising the overlap makes it slower still, proportionally.
 

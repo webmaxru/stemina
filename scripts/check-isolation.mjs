@@ -145,6 +145,64 @@ if (missingTalk.length > 0) {
   notes.push(`talk deck present (${TALK_FILES.length} files, fonts self-hosted)`);
 }
 
+/**
+ * The guide pages are plain HTML written by the `stemina:content-pages` plugin.
+ * Each must reach dist/, be fallback-excluded (so a typo under it 404s rather
+ * than serving the app), carry a trailing-slash canonical, be listed in the
+ * sitemap, and load nothing from another origin.
+ *
+ * There is no "ads on" mode to allow for. The pages share an origin with the
+ * app, so a third-party script on them could read the app's origin-private
+ * storage — saved stems and original recordings. This reads the emitted build,
+ * never the shell environment, so it judges what will actually be deployed
+ * whatever `.env.*` file or variable produced it.
+ */
+const CONTENT_PAGES = ['/how-to-separate-vocals/', '/stem-splitter-online-free/', '/faq/'];
+const sitemap = existsSync('dist/sitemap.xml') ? await readFile('dist/sitemap.xml', 'utf8') : '';
+for (const path of CONTENT_PAGES) {
+  const file = `dist${path}index.html`;
+  if (!existsSync(file)) {
+    failures.push(`${file} is missing: the guide page was not prerendered`);
+    continue;
+  }
+  const page = await readFile(file, 'utf8');
+  if (!page.includes(`<link rel="canonical" href="https://stemina.bpmtech.no${path}">`)) {
+    failures.push(`${file} has no trailing-slash canonical for ${path}`);
+  }
+  if (!excluded.includes(`${path}*`)) {
+    failures.push(`staticwebapp.config.json: ${path}* is not excluded from the SPA fallback`);
+  }
+  if (!sitemap.includes(`<loc>https://stemina.bpmtech.no${path}</loc>`)) {
+    failures.push(`sitemap.xml does not list ${path}`);
+  }
+  const external = [
+    ...page.matchAll(/<(?:script|link|img|iframe)\b[^>]*(?:src|href)="(https?:)?\/\/[^"]+"/g),
+  ]
+    .map((m) => m[0])
+    .filter((tag) => !/rel="canonical"/.test(tag));
+  if (external.length > 0) {
+    failures.push(`${file} loads a cross-origin resource on the app's origin: ${external[0]}`);
+  }
+  if (/adsbygoogle|googlesyndication|doubleclick/.test(page)) {
+    failures.push(`${file} contains ad code, which could read saved stems on this origin`);
+  }
+}
+// No route may override the isolation headers: a blanked COOP/COEP on a path
+// was how ads were once let onto this origin.
+for (const route of config.routes ?? []) {
+  const overridden = Object.keys(route.headers ?? {}).filter((name) =>
+    /^cross-origin-(opener|embedder)-policy$/i.test(name),
+  );
+  if (overridden.length > 0) {
+    failures.push(
+      `staticwebapp.config.json: route ${route.route} overrides ${overridden.join(', ')}`,
+    );
+  }
+}
+notes.push(
+  `${CONTENT_PAGES.length} guide pages prerendered, canonical, in the sitemap, same-origin only`,
+);
+
 const manifest = existsSync('dist/site.webmanifest')
   ? JSON.parse(await readFile('dist/site.webmanifest', 'utf8'))
   : {};

@@ -13,8 +13,9 @@ anywhere, so there is no privacy policy to read and no data to delete.
 - Plays all six together, with solo, mute and gain on every lane.
 - Cuts regions out of any stem, with zero-crossing snapping and raised-cosine
   fades, and saves them as individual samples.
-- Exports WAV 16-bit, WAV 32-bit float, MP3 or FLAC — one stem, one sample, or
-  everything as a ZIP.
+- Exports WAV 16-bit or WAV 32-bit float — one stem, one sample, or
+  everything as a ZIP — or a portable Ableton Live project with every stem
+  on its own track.
 
 ## How it works
 
@@ -36,6 +37,9 @@ anywhere, so there is no privacy policy to read and no data to delete.
 
 ## Reference
 
+- [How to separate vocals from a song](https://stemina.bpmtech.no/how-to-separate-vocals/): step-by-step guide.
+- [Free stem splitter in the browser](https://stemina.bpmtech.no/stem-splitter-online-free/): what it does, requirements, honest limits.
+- [FAQ](https://stemina.bpmtech.no/faq/): privacy, browsers, speed, formats.
 - [Stemina](https://stemina.bpmtech.no/): the application itself.
 - [BS-RoFormer](https://github.com/lucidrains/BS-RoFormer): the architecture the model implements.
 - [Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training): the framework the checkpoint was trained in.
