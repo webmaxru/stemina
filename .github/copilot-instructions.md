@@ -1161,6 +1161,28 @@ accent. In a file with no modules and no hashing, a new class must out-specify
 every descendant selector that already reaches the same element. Screenshot
 after adding one.
 
+### Monetization: support link, guide pages, optional ads
+
+- `VITE_SUPPORT_URL` switches on the footer "Support Stemina" link and the
+  post-separation note (`src/features/support/`). It is a plain link — never
+  add a provider widget or script; it would be the app's second network
+  request and break ADR-0005's promise. Host allow-list lives in `support.ts`.
+- The note shows only after a run that finished in this page (`elapsedMs !==
+null`), never on the demo sample or a restored session, and snoozes via one
+  `localStorage` timestamp. Test it with `/dev-preview.html`, not a real run.
+- `/how-to-separate-vocals/`, `/stem-splitter-online-free/` and `/faq/` are
+  rendered at build time by the `stemina:content-pages` plugin from
+  `src/content/pages.ts`. Adding one means touching four places: `pages.ts`,
+  `public/sitemap.xml`, the `navigationFallback.exclude` list, and
+  `CONTENT_PAGES` in `check-isolation.mjs`. Canonicals end in `/` because SWA's
+  `trailingSlash: "auto"` 301s `/faq` to `/faq/`.
+- Every sentence on those pages is a claim about this app. When a fact changes
+  (model size, export formats, speeds), change the page. The JSON-LD once
+  promised MP3/FLAC export the app never had.
+- AdSense never goes on the app (see `docs/monetization/adsense.md`). The
+  guide-page ads are off unless `CONTENT_ADS_CLIENT` and `CONTENT_ADS_SLOT` are
+  both set; then the build drops COOP/COEP for those three routes only.
+
 ## Documentation lives in two layers
 
 `README.md` is product-only: hero, features, quick start, how it works, a link
