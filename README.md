@@ -60,9 +60,10 @@ makes is fetching the model once, which it then keeps on the device.
   on separate audio tracks.
 - **Sessions come back.** Finished separations are already on disk, so they
   reopen in about a second without re-running the model.
-- **Memory that does not grow with the track.** Stems flush to disk as they are
-  made, so a thirty-minute mix costs the same 8.5 MB of RAM as a three-minute
-  one.
+- **Stem memory that does not grow with the track.** Stems flush to disk as they
+  are made, so their buffer is the same 8.5 MB for a thirty-minute mix as for a
+  three-minute one. The decoded source still sits in memory, which is why a
+  track is capped at 30 minutes.
 
 ## Quick start
 

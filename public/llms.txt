@@ -8,7 +8,7 @@ anywhere, so there is no privacy policy to read and no data to delete.
 
 ## What it does
 
-- Accepts MP3, WAV, FLAC, M4A or OGG, of any length.
+- Accepts MP3, WAV, FLAC, M4A or OGG, up to 30 minutes per track.
 - Produces six stems in a fixed order: bass, drums, other, vocals, guitar, piano.
 - Plays all six together, with solo, mute and gain on every lane.
 - Cuts regions out of any stem, with zero-crossing snapping and raised-cosine
@@ -22,7 +22,7 @@ anywhere, so there is no privacy policy to read and no data to delete.
 - The model is [BS-RoFormer-SW, exported to ONNX](https://huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx): a band-split transformer with rotary position embeddings, about 336 MB in fp16. It is downloaded once from the Hugging Face CDN and cached on the device in the Origin Private File System; an interrupted download resumes.
 - Execution is [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) on the WebGPU execution provider, with an automatic fallback to multi-threaded WebAssembly.
 - The STFT and inverse STFT are not in the graph and run in Stemina's own Web Workers. Audio is resampled to 44.1 kHz stereo, cut into 4-second segments with 25% overlap, transformed, separated, reconstructed by weighted overlap-add, and crossfaded back together.
-- Stems stream to disk as they are produced, so memory does not grow with track length and a finished separation survives a page reload.
+- Stems stream to disk as they are produced, so a finished separation survives a page reload. The decoded source stays in memory, so memory grows with track length (about 635 MB for thirty minutes).
 - Nothing post-processes the audio after the model. There is no de-clicker, no filtering and no normalisation — only reconstruction.
 
 ## Requirements and honest limits
