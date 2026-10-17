@@ -1,8 +1,10 @@
-import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createRequire } from 'node:module';
-import { copyFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { copyFileSync, mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { CONTENT_PAGES } from './src/content/pages';
+import { contentAdsFromEnv, renderContentPage } from './src/content/render';
+import { dirname, join, resolve } from 'node:path';
 
 const require = createRequire(import.meta.url);
 // `onnxruntime-web/package.json` is not an exported subpath, so the package is
@@ -73,6 +75,64 @@ function ortRuntimeAssets(): Plugin {
 }
 
 /**
+ * The guide pages (/how-to-separate-vocals/, /stem-splitter-online-free/,
+ * /faq/) are plain HTML, rendered here from `src/content/pages.ts` and written
+ * into `dist/<path>/index.html`. Static Web Apps serves a deployed file before
+ * it considers the SPA fallback, and with `trailingSlash: "auto"` it redirects
+ * `/faq` to `/faq/`, which is why every canonical ends in a slash.
+ *
+ * Optional ads (see docs/monetization/adsense.md): only when CONTENT_ADS_CLIENT
+ * and CONTENT_ADS_SLOT are set at build time, only on these pages, and then
+ * these routes drop COOP/COEP so Google's ad frames can load. The app's own
+ * route keeps cross-origin isolation either way.
+ */
+function contentPages(): Plugin {
+  let config: ResolvedConfig;
+  let ads: ReturnType<typeof contentAdsFromEnv> = null;
+  const render = (path: string): string | null => {
+    const page = CONTENT_PAGES.find((p) => p.path === path || p.path === `${path}/`);
+    return page ? renderContentPage(page, CONTENT_PAGES, ads) : null;
+  };
+  return {
+    name: 'stemina:content-pages',
+    configResolved(resolved) {
+      config = resolved;
+      ads = contentAdsFromEnv(loadEnv(resolved.mode, resolved.root, 'CONTENT_ADS_'));
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0];
+        const html = render(url.replace(/index\.html$/, ''));
+        if (html === null) return next();
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(html);
+      });
+    },
+    generateBundle() {
+      for (const page of CONTENT_PAGES) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `${page.path.slice(1)}index.html`,
+          source: renderContentPage(page, CONTENT_PAGES, ads),
+        });
+      }
+    },
+    closeBundle() {
+      if (!ads || config.command !== 'build') return;
+      const file = resolve(config.root, config.build.outDir, 'staticwebapp.config.json');
+      if (!existsSync(file)) return;
+      const swa = JSON.parse(readFileSync(file, 'utf8')) as { routes?: unknown[] };
+      const relaxed = CONTENT_PAGES.map((page) => ({
+        route: `${page.path}*`,
+        headers: { 'Cross-Origin-Embedder-Policy': '', 'Cross-Origin-Opener-Policy': '' },
+      }));
+      swa.routes = [...relaxed, ...(swa.routes ?? [])];
+      writeFileSync(file, `${JSON.stringify(swa, null, 2)}\n`);
+    },
+  };
+}
+
+/**
  * Cross-origin isolation is required for SharedArrayBuffer, which ONNX Runtime
  * Web needs for multi-threaded WASM. The dev server must mirror the headers
  * that `staticwebapp.config.json` sets in production, otherwise threading
@@ -88,7 +148,7 @@ const crossOriginIsolationHeaders = {
 };
 
 export default defineConfig({
-  plugins: [react(), ortRuntimeAssets()],
+  plugins: [react(), ortRuntimeAssets(), contentPages()],
   server: { headers: crossOriginIsolationHeaders },
   preview: { headers: crossOriginIsolationHeaders },
   worker: { format: 'es' },

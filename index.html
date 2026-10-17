@@ -112,7 +112,7 @@
               "Runs the model on-device with WebGPU, falling back to WebAssembly",
               "Uploads nothing; audio never leaves the browser",
               "Accepts MP3, WAV, FLAC, M4A and OGG input",
-              "Exports WAV 16-bit, WAV 32-bit float, MP3, FLAC, or every stem as a ZIP",
+              "Exports WAV 16-bit or 32-bit float, every stem as a ZIP, or an Ableton Live project",
               "Multi-track player with per-stem solo, mute and gain",
               "Cuts regions out of any stem and saves them as samples",
               "Caches the model on-device and resumes an interrupted download",
@@ -161,7 +161,7 @@
           <li>Produces six stems: bass, drums, other, vocals, guitar and piano.</li>
           <li>Plays them back together, with solo, mute and gain on every lane.</li>
           <li>Cuts regions out of any stem and saves them as samples.</li>
-          <li>Exports WAV, MP3 or FLAC, one stem at a time or all of them as a ZIP.</li>
+          <li>Exports WAV (16-bit or 32-bit float), one stem at a time, all of them as a ZIP, or as an Ableton Live project.</li>
         </ul>
         <h2>What it needs</h2>
         <p>
@@ -169,6 +169,12 @@
           WebAssembly path still works, more slowly. The model is about 336 MB and is downloaded
           once, then kept on the device.
         </p>
+        <h2>Guides</h2>
+        <ul>
+          <li><a href="/how-to-separate-vocals/">How to separate vocals from a song</a></li>
+          <li><a href="/stem-splitter-online-free/">A free stem splitter that runs in your browser</a></li>
+          <li><a href="/faq/">Frequently asked questions</a></li>
+        </ul>
       </div>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>

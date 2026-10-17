@@ -145,6 +145,44 @@ if (missingTalk.length > 0) {
   notes.push(`talk deck present (${TALK_FILES.length} files, fonts self-hosted)`);
 }
 
+/**
+ * The guide pages are plain HTML written by the `stemina:content-pages` plugin.
+ * Each must reach dist/, be fallback-excluded (so a typo under it 404s rather
+ * than serving the app), carry a trailing-slash canonical, be listed in the
+ * sitemap, and — with ads off, the default — load nothing from another origin.
+ */
+const CONTENT_PAGES = ['/how-to-separate-vocals/', '/stem-splitter-online-free/', '/faq/'];
+const sitemap = existsSync('dist/sitemap.xml') ? await readFile('dist/sitemap.xml', 'utf8') : '';
+const adsOn = Boolean(process.env.CONTENT_ADS_CLIENT && process.env.CONTENT_ADS_SLOT);
+for (const path of CONTENT_PAGES) {
+  const file = `dist${path}index.html`;
+  if (!existsSync(file)) {
+    failures.push(`${file} is missing: the guide page was not prerendered`);
+    continue;
+  }
+  const page = await readFile(file, 'utf8');
+  if (!page.includes(`<link rel="canonical" href="https://stemina.bpmtech.no${path}">`)) {
+    failures.push(`${file} has no trailing-slash canonical for ${path}`);
+  }
+  if (!excluded.includes(`${path}*`)) {
+    failures.push(`staticwebapp.config.json: ${path}* is not excluded from the SPA fallback`);
+  }
+  if (!sitemap.includes(`<loc>https://stemina.bpmtech.no${path}</loc>`)) {
+    failures.push(`sitemap.xml does not list ${path}`);
+  }
+  const external = [
+    ...page.matchAll(/<(?:script|link|img|iframe)\b[^>]*(?:src|href)="(https?:)?\/\/[^"]+"/g),
+  ]
+    .map((m) => m[0])
+    .filter((tag) => !/rel="canonical"/.test(tag));
+  if (!adsOn && external.length > 0) {
+    failures.push(`${file} loads a cross-origin resource with ads off: ${external[0]}`);
+  }
+}
+notes.push(
+  `${CONTENT_PAGES.length} guide pages prerendered, canonical, in the sitemap${adsOn ? '' : ', same-origin only'}`,
+);
+
 const manifest = existsSync('dist/site.webmanifest')
   ? JSON.parse(await readFile('dist/site.webmanifest', 'utf8'))
   : {};
