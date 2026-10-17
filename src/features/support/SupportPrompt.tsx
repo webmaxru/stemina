@@ -33,6 +33,15 @@ export interface SupportPromptProps {
  * A one-line thank-you under a finished separation, with a plain link to the
  * support page. It is decided once, when the studio opens on a fresh result,
  * and then only goes away — it never reappears mid-session or blocks anything.
+ *
+ * The run props are checked again on every render, not just at mount: opening
+ * a stored project can keep the studio (and this note) mounted while the
+ * session underneath becomes a restored one, and a restored result must not
+ * carry a thank-you for a separation that did not just happen.
+ *
+ * Key presses inside the note stop here. The Mix and Slice benches listen on
+ * `window`, so Space on "Not now" would otherwise also toggle playback, and
+ * Enter on the link would cut a sample.
  */
 export function SupportPrompt({
   elapsedMs,
@@ -45,9 +54,14 @@ export function SupportPrompt({
       link !== null && shouldShowSupportPrompt({ elapsedMs, isSample, stemCount }, localStore()),
   );
   if (!visible || !link) return null;
+  if (elapsedMs === null || isSample || stemCount === 0) return null;
 
   return (
-    <aside className={styles.prompt} aria-label="Support Stemina">
+    <aside
+      className={styles.prompt}
+      aria-label="Support Stemina"
+      onKeyDown={(event) => event.stopPropagation()}
+    >
       <p className={styles.text}>
         <strong>Stems ready.</strong> Stemina is free and runs entirely on your device: no account,
         no upload, no server bill for your audio. If it saved you some time, you can support it on{' '}

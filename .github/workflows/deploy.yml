@@ -37,14 +37,9 @@ jobs:
           VITE_SUPPORT_URL: ${{ vars.VITE_SUPPORT_URL }}
           VITE_PRODUCT_HUNT_URL: ${{ vars.VITE_PRODUCT_HUNT_URL }}
           VITE_PRODUCT_HUNT_BADGE: ${{ vars.VITE_PRODUCT_HUNT_BADGE }}
-          CONTENT_ADS_CLIENT: ${{ vars.CONTENT_ADS_CLIENT }}
-          CONTENT_ADS_SLOT: ${{ vars.CONTENT_ADS_SLOT }}
 
       - name: Check the build is deployable
         run: node scripts/check-isolation.mjs
-        env:
-          CONTENT_ADS_CLIENT: ${{ vars.CONTENT_ADS_CLIENT }}
-          CONTENT_ADS_SLOT: ${{ vars.CONTENT_ADS_SLOT }}
 
       - name: Deploy to Azure Static Web Apps
         uses: Azure/static-web-apps-deploy@v1

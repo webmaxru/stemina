@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -141,6 +142,44 @@ describe('<SupportPrompt>', () => {
     container.remove();
     mount({ isSample: true });
     expect(container.innerHTML).toBe('');
+  });
+
+  it('disappears when the session underneath becomes a restored one', () => {
+    mount();
+    expect(container.textContent).toContain('Stems ready.');
+    act(() =>
+      root.render(<SupportPrompt elapsedMs={null} isSample={false} stemCount={6} link={link} />),
+    );
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('keeps its key presses away from the window-level bench shortcuts', () => {
+    mount();
+    const seen: string[] = [];
+    const onKey = (event: KeyboardEvent) => seen.push(event.code);
+    window.addEventListener('keydown', onKey);
+    try {
+      for (const control of container.querySelectorAll<HTMLElement>('a, button')) {
+        for (const code of ['Space', 'Enter']) {
+          act(() => {
+            control.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+          });
+        }
+      }
+      // Control: a key outside the prompt still reaches the window.
+      act(() => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+      });
+    } finally {
+      window.removeEventListener('keydown', onKey);
+    }
+    expect(seen).toEqual(['Space']);
+  });
+
+  it('uses the readable dim foreground for "Not now"', () => {
+    const css = readFileSync('src/features/support/SupportPrompt.module.css', 'utf8');
+    expect(css).not.toContain('--bone-faint');
+    expect(css).toMatch(/\.dismiss \{[^}]*color: var\(--bone-dim\)/);
   });
 
   it('"Not now" hides it and keeps it hidden on the next run', () => {

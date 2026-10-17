@@ -1,10 +1,10 @@
 import { defineConfig, loadEnv, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createRequire } from 'node:module';
-import { copyFileSync, mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { CONTENT_PAGES } from './src/content/pages';
-import { contentAdsFromEnv, renderContentPage } from './src/content/render';
-import { dirname, join, resolve } from 'node:path';
+import { renderContentPage } from './src/content/render';
+import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 // `onnxruntime-web/package.json` is not an exported subpath, so the package is
@@ -81,23 +81,27 @@ function ortRuntimeAssets(): Plugin {
  * it considers the SPA fallback, and with `trailingSlash: "auto"` it redirects
  * `/faq` to `/faq/`, which is why every canonical ends in a slash.
  *
- * Optional ads (see docs/monetization/adsense.md): only when CONTENT_ADS_CLIENT
- * and CONTENT_ADS_SLOT are set at build time, only on these pages, and then
- * these routes drop COOP/COEP so Google's ad frames can load. The app's own
- * route keeps cross-origin isolation either way.
+ * The pages carry no ads. They share an origin with the app, so a third-party
+ * ad script on them could read the app's origin-private file system, saved
+ * stems and original recordings included. The build refuses the old
+ * CONTENT_ADS_* switches rather than silently ignoring them; ads would need a
+ * separate origin (docs/monetization/adsense.md).
  */
 function contentPages(): Plugin {
-  let config: ResolvedConfig;
-  let ads: ReturnType<typeof contentAdsFromEnv> = null;
   const render = (path: string): string | null => {
     const page = CONTENT_PAGES.find((p) => p.path === path || p.path === `${path}/`);
-    return page ? renderContentPage(page, CONTENT_PAGES, ads) : null;
+    return page ? renderContentPage(page, CONTENT_PAGES) : null;
   };
   return {
     name: 'stemina:content-pages',
     configResolved(resolved) {
-      config = resolved;
-      ads = contentAdsFromEnv(loadEnv(resolved.mode, resolved.root, 'CONTENT_ADS_'));
+      const env = loadEnv(resolved.mode, resolved.root, 'CONTENT_ADS_');
+      const set = Object.keys(env).filter((key) => env[key]?.trim());
+      if (set.length > 0) {
+        throw new Error(
+          `${set.join(', ')} is set, but ads cannot be served on the app's origin: a third-party script there could read saved stems from origin-private storage. Unset it; see docs/monetization/adsense.md.`,
+        );
+      }
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -113,21 +117,9 @@ function contentPages(): Plugin {
         this.emitFile({
           type: 'asset',
           fileName: `${page.path.slice(1)}index.html`,
-          source: renderContentPage(page, CONTENT_PAGES, ads),
+          source: renderContentPage(page, CONTENT_PAGES),
         });
       }
-    },
-    closeBundle() {
-      if (!ads || config.command !== 'build') return;
-      const file = resolve(config.root, config.build.outDir, 'staticwebapp.config.json');
-      if (!existsSync(file)) return;
-      const swa = JSON.parse(readFileSync(file, 'utf8')) as { routes?: unknown[] };
-      const relaxed = CONTENT_PAGES.map((page) => ({
-        route: `${page.path}*`,
-        headers: { 'Cross-Origin-Embedder-Policy': '', 'Cross-Origin-Opener-Policy': '' },
-      }));
-      swa.routes = [...relaxed, ...(swa.routes ?? [])];
-      writeFileSync(file, `${JSON.stringify(swa, null, 2)}\n`);
     },
   };
 }

@@ -1179,9 +1179,28 @@ null`), never on the demo sample or a restored session, and snoozes via one
 - Every sentence on those pages is a claim about this app. When a fact changes
   (model size, export formats, speeds), change the page. The JSON-LD once
   promised MP3/FLAC export the app never had.
-- AdSense never goes on the app (see `docs/monetization/adsense.md`). The
-  guide-page ads are off unless `CONTENT_ADS_CLIENT` and `CONTENT_ADS_SLOT` are
-  both set; then the build drops COOP/COEP for those three routes only.
+- **No ads on this origin, guide pages included.** OPFS is partitioned by
+  origin, not path, so a third-party script on `/faq/` can read every saved
+  stem and original recording. Relaxing COOP/COEP per route or
+  `crossorigin="anonymous"` creates no storage boundary. The plugin throws if
+  any `CONTENT_ADS_*` variable is set; ads would need a separate origin
+  (`docs/monetization/adsense.md`).
+- **A post-build guard must judge the emitted output, not `process.env`.**
+  Vite's `loadEnv` also reads `.env.local`/`.env.production`, which a separate
+  `node scripts/…` process never sees. `check-isolation.mjs` inspects the
+  guide HTML and `dist/staticwebapp.config.json` routes instead.
+- **Guide-page claims that were wrong once:** the default overlap is 25 %, so a
+  four-minute track is 80 segments, not 60 (`segmentCount()`); tracks over 30
+  minutes are rejected and decoded source memory grows with length
+  (`src/audio/decode.ts`); finished separations and the original file are
+  saved automatically, not opt-in; Mix mute does not affect exports.
+- Links from the app to the static guides open in a new tab: same-tab
+  navigation mid-run unloads the separation.
+- `SupportPrompt` re-checks its run props on every render (a restore can keep
+  it mounted with `elapsedMs: null`) and stops keydown propagation, because the
+  Mix and Slice benches bind Space/Enter on `window`.
+- Use `--bone-dim`, never `--bone-faint`, for readable text: `--bone-faint`
+  is 3.7–3.8:1 against the panels in both themes, below WCAG AA.
 
 ## Documentation lives in two layers
 

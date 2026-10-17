@@ -44,8 +44,9 @@ a different question, and these are the reasons to doubt it:
 - **Time.** The slowest machine this has been profiled on — an Intel Iris Xe,
   integrated, fp16, WebGPU — takes about 17.6 s per four-second segment, four to
   six times slower than real time. That laptop is roughly the _ceiling_ of what a
-  phone GPU delivers, and a phone has less memory bandwidth and no fan. A
-  four-minute track is sixty segments.
+  phone GPU delivers, and a phone has less memory bandwidth and no fan. At the
+  default 25 % overlap each segment advances three seconds, so a four-minute
+  track is 80 segments — about 23½ minutes on that laptop.
 - **Heat.** Nothing in a phone is designed for twenty minutes of sustained
   compute. Throttling is not an edge case here, it is the expected path.
 - **Backgrounding.** Lock the screen or switch apps and the work stops, and on

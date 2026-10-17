@@ -38,11 +38,10 @@ single network request it always has — the model download — and nothing else
 `.github/workflows/deploy.yml` passes these from **repository variables**
 (Settings → Secrets and variables → Actions → _Variables_). Unset means off.
 
-| Variable                                           | Effect                                                                |
-| -------------------------------------------------- | --------------------------------------------------------------------- |
-| `VITE_SUPPORT_URL`                                 | Support link + post-separation note                                   |
-| `VITE_PRODUCT_HUNT_URL`, `VITE_PRODUCT_HUNT_BADGE` | Product Hunt footer badge (see `docs/producthunt`)                    |
-| `CONTENT_ADS_CLIENT`, `CONTENT_ADS_SLOT`           | AdSense on the guide pages only — read [adsense.md](adsense.md) first |
+| Variable                                           | Effect                                             |
+| -------------------------------------------------- | -------------------------------------------------- |
+| `VITE_SUPPORT_URL`                                 | Support link + post-separation note                |
+| `VITE_PRODUCT_HUNT_URL`, `VITE_PRODUCT_HUNT_BADGE` | Product Hunt footer badge (see `docs/producthunt`) |
 
 ## The guide pages
 
@@ -54,7 +53,9 @@ Open Graph tags, `BreadcrumbList` plus `Article` or `FAQPage` JSON-LD, and an
 entry in `public/sitemap.xml`. They use only same-origin resources (the
 self-hosted fonts under `/talk/fonts/`, inline CSS). `check-isolation.mjs`
 fails the build if a page is missing, not canonical, not in the sitemap, not
-fallback-excluded, or loads anything cross-origin while ads are off.
+fallback-excluded, contains ad code, or loads anything cross-origin. There is
+no ads mode: see [adsense.md](adsense.md) for why ads cannot share the app's
+origin.
 
 Every claim on those pages is about this app and is checkable in the code or
 `docs/`. If a fact changes (model size, formats, speeds), change the page.

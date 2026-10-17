@@ -149,11 +149,16 @@ if (missingTalk.length > 0) {
  * The guide pages are plain HTML written by the `stemina:content-pages` plugin.
  * Each must reach dist/, be fallback-excluded (so a typo under it 404s rather
  * than serving the app), carry a trailing-slash canonical, be listed in the
- * sitemap, and — with ads off, the default — load nothing from another origin.
+ * sitemap, and load nothing from another origin.
+ *
+ * There is no "ads on" mode to allow for. The pages share an origin with the
+ * app, so a third-party script on them could read the app's origin-private
+ * storage — saved stems and original recordings. This reads the emitted build,
+ * never the shell environment, so it judges what will actually be deployed
+ * whatever `.env.*` file or variable produced it.
  */
 const CONTENT_PAGES = ['/how-to-separate-vocals/', '/stem-splitter-online-free/', '/faq/'];
 const sitemap = existsSync('dist/sitemap.xml') ? await readFile('dist/sitemap.xml', 'utf8') : '';
-const adsOn = Boolean(process.env.CONTENT_ADS_CLIENT && process.env.CONTENT_ADS_SLOT);
 for (const path of CONTENT_PAGES) {
   const file = `dist${path}index.html`;
   if (!existsSync(file)) {
@@ -175,12 +180,27 @@ for (const path of CONTENT_PAGES) {
   ]
     .map((m) => m[0])
     .filter((tag) => !/rel="canonical"/.test(tag));
-  if (!adsOn && external.length > 0) {
-    failures.push(`${file} loads a cross-origin resource with ads off: ${external[0]}`);
+  if (external.length > 0) {
+    failures.push(`${file} loads a cross-origin resource on the app's origin: ${external[0]}`);
+  }
+  if (/adsbygoogle|googlesyndication|doubleclick/.test(page)) {
+    failures.push(`${file} contains ad code, which could read saved stems on this origin`);
+  }
+}
+// No route may override the isolation headers: a blanked COOP/COEP on a path
+// was how ads were once let onto this origin.
+for (const route of config.routes ?? []) {
+  const overridden = Object.keys(route.headers ?? {}).filter((name) =>
+    /^cross-origin-(opener|embedder)-policy$/i.test(name),
+  );
+  if (overridden.length > 0) {
+    failures.push(
+      `staticwebapp.config.json: route ${route.route} overrides ${overridden.join(', ')}`,
+    );
   }
 }
 notes.push(
-  `${CONTENT_PAGES.length} guide pages prerendered, canonical, in the sitemap${adsOn ? '' : ', same-origin only'}`,
+  `${CONTENT_PAGES.length} guide pages prerendered, canonical, in the sitemap, same-origin only`,
 );
 
 const manifest = existsSync('dist/site.webmanifest')

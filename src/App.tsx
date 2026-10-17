@@ -151,8 +151,16 @@ function Footer() {
   return (
     <footer className={styles.about}>
       <p className={styles.colophon}>
-        Stemina · <a href="/about">about</a> · <a href="/how-to-separate-vocals/">guide</a> ·{' '}
-        <a href="/faq/">FAQ</a> · <a href="#qa">verify this machine</a> ·{' '}
+        Stemina · <a href="/about">about</a> ·{' '}
+        {/* A new tab: following a guide mid-run would otherwise unload the separation. */}
+        <a href="/how-to-separate-vocals/" target="_blank" rel="noopener">
+          guide
+        </a>{' '}
+        ·{' '}
+        <a href="/faq/" target="_blank" rel="noopener">
+          FAQ
+        </a>{' '}
+        · <a href="#qa">verify this machine</a> ·{' '}
         <a href="https://github.com/webmaxru/stemina" target="_blank" rel="noreferrer noopener">
           GitHub
         </a>{' '}

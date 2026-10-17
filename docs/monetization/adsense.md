@@ -1,7 +1,8 @@
 # Does AdSense belong on Stemina?
 
-**Decision: not on the app. Optional on the guide pages only, off by default,
-and not worth switching on until those pages have real search traffic.**
+**Decision: not on the app, and not on the guide pages either while they share
+the app's origin. Ads would need the guides on a separate origin, and that is
+not worth building until those pages have real search traffic.**
 
 Policy text below was read from Google's own help pages on 2026-10-17; quotes
 are verbatim.
@@ -59,48 +60,48 @@ are verbatim.
    Norway is in the EEA. A consent banner on an app that tracks nothing is the
    wrong first impression.
 
-## The guide pages: allowed, built, off
+## The guide pages: not on this origin
 
-The three guide pages are real, hand-written content about the tool, so they
-are the kind of screen ads are allowed on. If `CONTENT_ADS_CLIENT` and
-`CONTENT_ADS_SLOT` are both set at build time:
+The three guide pages are real, hand-written content about the tool, so by
+Google's policies they are the kind of screen ads are allowed on. They still
+carry none, because they are served from the **same origin as the app**.
 
-- each guide page loads `adsbygoogle.js` once and gets **one** in-article unit,
-  placed between two sections (never inside a list, table or next to the
-  call-to-action button), labelled "Advertisement", with 280 px reserved to
-  avoid layout shift;
-- the build adds `staticwebapp.config.json` route overrides that remove
-  COOP/COEP **for those three paths only** (Static Web Apps: "To remove a
-  header, set the value to an empty string" —
-  [configuration docs](https://learn.microsoft.com/en-us/azure/static-web-apps/configuration));
-  the app at `/` keeps full isolation;
-- each page's footer says the guide shows ads from Google and the app does not.
+The app keeps every finished separation — the stems and a copy of the original
+recording — in the origin private file system (`sink/archive.ts`). Storage is
+partitioned by origin, not by path, so a third-party script running on
+`stemina.bpmtech.no/faq/` has exactly the same access to that storage as the
+app does. Loading it with `crossorigin="anonymous"` or relaxing COOP/COEP for
+the guide routes changes nothing about that. Nothing suggests an ad script
+would upload audio, but the product promise is that nothing on this origin
+can, and an ad network's code is not ours to audit.
 
-With the variables unset (the default) the pages contain no ad code at all, and
-`check-isolation.mjs` fails the build if any cross-origin resource appears.
+An earlier version of this branch added an opt-in `CONTENT_ADS_CLIENT` /
+`CONTENT_ADS_SLOT` build switch that put AdSense on the guides and blanked
+COOP/COEP for their routes. It was removed before release. The build now
+**refuses** those variables (the `stemina:content-pages` plugin throws if
+either is set, from the shell or any `.env.*` file), and
+`scripts/check-isolation.mjs` fails if an emitted guide page contains ad code
+or any cross-origin resource, or if any route in `staticwebapp.config.json`
+overrides COOP/COEP. It reads the built output, not the environment, so it
+judges what will actually be deployed.
 
-### Why it stays off for now
+### If ads are ever wanted
 
-Three pages with no search history will earn close to nothing, while turning
-ads on costs a Google-certified consent banner on those pages and adds third
-parties to a site whose pitch is "nothing leaves your device". Turn it on only
-when Search Console shows the guides getting meaningful traffic, and compare
-against the support link's results first.
-
-### If you do turn it on
+Put the guides on a **separate origin** — for example `guides.bpmtech.no` as
+its own Static Web App — that never runs the app and so has no saved audio to
+read. Link to the app from there. Then:
 
 1. bpmtech.no is already in AdSense with `ads.txt` at the root. Google: "Google
    crawls and enforces ads.txt files placed on subdomains, where one exists, and
    is referenced from the ads.txt file on the root domain"
-   ([Ads.txt FAQs](https://support.google.com/adsense/answer/9785052?hl=en)), so
-   no subdomain file is needed unless you want one. Whether
-   `stemina.bpmtech.no` serves under the parent domain's approval is
-   **unverified** (only community answers say so); check the Sites page in
-   AdSense.
+   ([Ads.txt FAQs](https://support.google.com/adsense/answer/9785052?hl=en)).
+   Whether a subdomain serves under the parent domain's approval is
+   **unverified**; check the Sites page in AdSense.
 2. Publish a Google-certified CMP message (AdSense → Privacy & messaging) for
    EEA/UK/Switzerland traffic.
-3. Create an in-article unit (or reuse bpmtech's), set the two repository
-   variables, redeploy.
+3. Compare against the support link's results first: three pages with no
+   search history will earn close to nothing, and a consent banner is a poor
+   first impression for a site whose pitch is "nothing leaves your device".
 4. The program policies also say "AdSense code may not be placed in
    inappropriate places such as pop-ups, emails or software" — another reason
    the app itself stays out.

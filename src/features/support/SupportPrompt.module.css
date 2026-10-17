@@ -54,7 +54,7 @@
 }
 
 .dismiss {
-  color: var(--bone-faint);
+  color: var(--bone-dim);
   background: none;
   border: 0;
 }

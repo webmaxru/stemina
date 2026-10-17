@@ -1,36 +1,5 @@
 import { SITE_ORIGIN, type ContentPage } from './pages';
 
-/**
- * Turn a ContentPage into a complete, self-contained HTML document.
- *
- * Self-contained on purpose: the page is served cross-origin isolated like the
- * rest of the site (COEP: require-corp), so it uses only same-origin resources —
- * the fonts already self-hosted for the talk deck — and inline CSS. With ads
- * off (the default) it loads nothing from any other origin.
- */
-
-export interface ContentAds {
-  /** AdSense publisher id, `ca-pub-…`. */
-  readonly client: string;
-  /** In-article ad unit slot id. */
-  readonly slot: string;
-}
-
-const PUB_ID = /^ca-pub-\d{10,20}$/;
-const SLOT_ID = /^\d{6,20}$/;
-
-/**
- * Optional AdSense on the guide pages only — never the app. Off unless both
- * CONTENT_ADS_CLIENT and CONTENT_ADS_SLOT are set at build time and well formed.
- * See docs/monetization/adsense.md for why it is off by default.
- */
-export function contentAdsFromEnv(env: Record<string, string | undefined>): ContentAds | null {
-  const client = env.CONTENT_ADS_CLIENT?.trim();
-  const slot = env.CONTENT_ADS_SLOT?.trim();
-  if (!client || !slot || !PUB_ID.test(client) || !SLOT_ID.test(slot)) return null;
-  return { client, slot };
-}
-
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -48,8 +17,8 @@ const STYLE = `
 @font-face{font-family:'Saira Condensed';font-weight:700;font-display:swap;src:url(/talk/fonts/saira-condensed-700.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Sans';font-weight:400;font-display:swap;src:url(/talk/fonts/plex-sans-400.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(/talk/fonts/plex-mono-400.woff2) format('woff2')}
-:root{--ink:#0c0a09;--panel:#14100d;--rule:#2a231c;--rule-bright:#3d332a;--bone:#ede6da;--bone-dim:#a99f92;--bone-faint:#756c62;--accent:#ffc244;color-scheme:dark}
-@media (prefers-color-scheme:light){:root{--ink:#f4f1eb;--panel:#fffdf8;--rule:#d7d0c5;--rule-bright:#b7aea1;--bone:#211d19;--bone-dim:#5f574e;--bone-faint:#847a6e;--accent:#8a5a00;color-scheme:light}}
+:root{--ink:#0c0a09;--panel:#14100d;--rule:#2a231c;--rule-bright:#3d332a;--bone:#ede6da;--bone-dim:#a99f92;--accent:#ffc244;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{--ink:#f4f1eb;--panel:#fffdf8;--rule:#d7d0c5;--rule-bright:#b7aea1;--bone:#211d19;--bone-dim:#5f574e;--accent:#8a5a00;color-scheme:light}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--ink);color:var(--bone-dim);font:400 1.0625rem/1.65 'IBM Plex Sans',system-ui,sans-serif}
@@ -59,8 +28,8 @@ a:hover,a:focus-visible{color:var(--accent)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding-top:1.25rem;padding-bottom:1.25rem;border-bottom:1px solid var(--rule)}
 .brand{font:700 1.5rem/1 'Saira Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;color:var(--bone)}
 .top nav{font-size:.9375rem;display:flex;gap:1rem;flex-wrap:wrap}
-.crumbs{font:400 .8125rem/1.4 'IBM Plex Mono',monospace;color:var(--bone-faint);margin:2rem 0 .5rem}
-.crumbs a{color:var(--bone-faint)}
+.crumbs{font:400 .8125rem/1.4 'IBM Plex Mono',monospace;color:var(--bone-dim);margin:2rem 0 .5rem}
+.crumbs a{color:var(--bone-dim)}
 h1{font:700 clamp(2.1rem,6vw,3rem)/1.05 'Saira Condensed',sans-serif;color:var(--bone);margin:0 0 1rem;letter-spacing:.01em}
 h2{font:700 1.6rem/1.15 'Saira Condensed',sans-serif;color:var(--bone);margin:2.5rem 0 .75rem;letter-spacing:.01em}
 h3{font-size:1.0625rem;color:var(--bone);margin:1.75rem 0 .35rem}
@@ -73,51 +42,40 @@ th{color:var(--bone)}
 .cta{margin:2.5rem 0 1rem}
 .button{display:inline-block;padding:.8rem 1.2rem;border:1px solid var(--rule-bright);border-left:2px solid var(--accent);border-radius:6px;background:var(--panel);color:var(--bone);text-decoration:none;font-weight:400}
 .related{font-size:.9375rem}
-.updated{font:400 .8125rem/1.4 'IBM Plex Mono',monospace;color:var(--bone-faint)}
-.ad{margin:2rem 0;min-height:280px}
-.ad-label{font:400 .75rem/1 'IBM Plex Mono',monospace;color:var(--bone-faint);text-transform:uppercase;letter-spacing:.08em;margin:0 0 .5rem}
-.foot{margin-top:3rem;padding-top:1.25rem;padding-bottom:2.5rem;border-top:1px solid var(--rule);font-size:.875rem;color:var(--bone-faint)}
-.foot a{color:var(--bone-faint)}
+.updated{font:400 .8125rem/1.4 'IBM Plex Mono',monospace;color:var(--bone-dim)}
+.foot{margin-top:3rem;padding-top:1.25rem;padding-bottom:2.5rem;border-top:1px solid var(--rule);font-size:.875rem;color:var(--bone-dim)}
+.foot a{color:var(--bone-dim)}
 `;
 
-function adBlock(ads: ContentAds): string {
-  return `<aside class="ad" aria-label="Advertisement">
-<p class="ad-label">Advertisement</p>
-<ins class="adsbygoogle" style="display:block;text-align:center" data-ad-layout="in-article" data-ad-format="fluid" data-ad-client="${escapeHtml(ads.client)}" data-ad-slot="${escapeHtml(ads.slot)}"></ins>
-<script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
-</aside>`;
-}
-
-/** Insert the ad after the n-th top-level </section>, never inside one. */
-function withAd(body: string, after: number | undefined, ads: ContentAds | null): string {
-  if (!ads || after === undefined) return body;
-  let seen = 0;
-  return body.replace(/<\/section>/g, (match) => {
-    seen += 1;
-    return seen === after ? `${match}\n${adBlock(ads)}` : match;
-  });
-}
-
-function faqBody(page: ContentPage, ads: ContentAds | null): string {
+function faqBody(page: ContentPage): string {
   if (!page.faq) return '';
   const items = page.faq.map(
     (item) =>
       `<section>\n<h2>${escapeHtml(item.question)}</h2>\n<p>${item.answerHtml}</p>\n</section>`,
   );
   return (
-    withAd(items.join('\n'), page.adAfterSection, ads) +
+    items.join('\n') +
     `\n<p class="cta"><a class="button" href="/">Open Stemina</a></p>
 <p class="related">Guides: <a href="/how-to-separate-vocals/">how to separate vocals</a> · <a href="/stem-splitter-online-free/">a free stem splitter in your browser</a></p>`
   );
 }
 
-export function renderContentPage(
-  page: ContentPage,
-  all: readonly ContentPage[],
-  ads: ContentAds | null = null,
-): string {
+/**
+ * Turn a ContentPage into a complete, self-contained HTML document.
+ *
+ * Self-contained on purpose: the page is served cross-origin isolated like the
+ * rest of the site (COEP: require-corp), so it uses only same-origin resources —
+ * the fonts already self-hosted for the talk deck — and inline CSS. It loads
+ * nothing from any other origin.
+ *
+ * There is deliberately no ad slot. These pages share an origin with the app,
+ * so any third-party script on them could read the app's origin-private file
+ * system — saved stems and original recordings included. Ads, if ever wanted,
+ * belong on a separate origin; see docs/monetization/adsense.md.
+ */
+export function renderContentPage(page: ContentPage, all: readonly ContentPage[]): string {
   const url = `${SITE_ORIGIN}${page.path}`;
-  const body = page.faq ? faqBody(page, ads) : withAd(page.body, page.adAfterSection, ads);
+  const body = page.faq ? faqBody(page) : page.body;
 
   const graph: unknown[] = [
     {
@@ -163,13 +121,6 @@ export function renderContentPage(
     .map((other) => `<a href="${other.path}">${escapeHtml(navLabel(other))}</a>`)
     .join('');
 
-  const loader = ads
-    ? `\n<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${escapeHtml(ads.client)}" crossorigin="anonymous"></script>`
-    : '';
-  const adNote = ads
-    ? '<p>This guide page shows ads served by Google. The Stemina app itself shows none and makes no requests besides the model download.</p>'
-    : '';
-
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -201,7 +152,7 @@ export function renderContentPage(
 <style>${STYLE}</style>
 <script type="application/ld+json">
 ${jsonLd({ '@context': 'https://schema.org', '@graph': graph })}
-</script>${loader}
+</script>
 </head>
 <body>
 <header class="top">
@@ -218,7 +169,7 @@ ${body}
 </article>
 </main>
 <footer class="foot">
-${adNote}<p>Stemina · <a href="/">open the app</a> · <a href="/about">about</a> · Made in Norway by <a href="https://www.linkedin.com/in/webmax/" rel="noopener noreferrer">Maxim Salnikov</a></p>
+<p>Stemina · <a href="/">open the app</a> · <a href="/about">about</a> · Made in Norway by <a href="https://www.linkedin.com/in/webmax/" rel="noopener noreferrer">Maxim Salnikov</a></p>
 </footer>
 </body>
 </html>

@@ -319,6 +319,11 @@ describe('App', () => {
     expect(html).toContain('href="https://github.com/webmaxru/stemina"');
     expect(html).toContain('href="https://www.linkedin.com/in/webmax/"');
     expect(html).not.toContain('There is no server.');
+    // The guides are separate documents; same-tab navigation mid-run would
+    // unload the separation.
+    for (const path of ['/how-to-separate-vocals/', '/faq/']) {
+      expect(html).toMatch(new RegExp(`<a href="${path}" target="_blank" rel="noopener">`));
+    }
   });
 
   it('shows the track and its settings once a file is decoded', async () => {

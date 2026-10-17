@@ -33,8 +33,6 @@ export interface ContentPage {
   readonly lede: string;
   /** Article body (trusted, hand-written HTML). */
   readonly body: string;
-  /** Where an optional in-article ad may go: after this many top-level sections. */
-  readonly adAfterSection?: number;
   readonly faq?: readonly FaqItem[];
   readonly lastmod: string;
 }
@@ -51,7 +49,6 @@ const howToSeparateVocals: ContentPage = {
   h1: 'How to separate vocals from a song',
   lede: 'Stemina splits a track into six stems — vocals, drums, bass, guitar, piano and everything else — on your own computer. Nothing is uploaded, there is no account, and it costs nothing.',
   lastmod: '2026-10-17',
-  adAfterSection: 2,
   body: `
 <section>
 <h2>The short version</h2>
@@ -68,14 +65,14 @@ const howToSeparateVocals: ContentPage = {
 <section>
 <h2>What you get</h2>
 <p>One pass produces six stems at 44.1 kHz stereo: <strong>vocals</strong>, <strong>drums</strong>, <strong>bass</strong>, <strong>guitar</strong>, <strong>piano</strong> and <strong>other</strong> (synths, strings, pads and anything that is not one of the first five). The six line up sample for sample, so they drop into a DAW at bar 1 and play back as the original mix.</p>
-<p><strong>Want the instrumental instead of the vocal?</strong> Mute the vocal lane in the Mix bench to hear it, then export the other five stems as a ZIP (or the Ableton project) and sum them in your editor. Stemina exports stems, not a single bounced instrumental file.</p>
+<p><strong>Want the instrumental instead of the vocal?</strong> Mute the vocal lane in the Mix bench to hear it. Muting changes playback only: the ZIP and the Ableton project always contain every stem, vocals included. So export all stems, then delete or mute the vocal track in your editor and combine the other five. Stemina exports stems, not a single bounced instrumental file.</p>
 </section>
 
 <section>
 <h2>Before you start</h2>
 <ul>
 <li><strong>Browser.</strong> Chrome or Edge 121 or later with WebGPU is the fast path. Without WebGPU the app falls back to WebAssembly on the processor and still finishes, roughly ten times more slowly.</li>
-<li><strong>Time.</strong> It depends almost entirely on the graphics chip. The slowest GPU we have profiled, an integrated Intel Iris Xe, takes about 17.6 seconds per four-second segment — a four-minute song is sixty segments. On the WebAssembly fallback our 15-second sample took just under two minutes.</li>
+<li><strong>Time.</strong> It depends almost entirely on the graphics chip. The slowest GPU we have profiled, an integrated Intel Iris Xe, takes about 17.6 seconds per four-second segment. At the default 25 % overlap each segment advances three seconds, so a four-minute song is 80 segments: roughly 23½ minutes of separation, plus loading the model. On the WebAssembly fallback our 15-second sample took just under two minutes.</li>
 <li><strong>Storage.</strong> Keep about 1 GB free for the cached model and the working files.</li>
 <li><strong>Phones.</strong> A recent phone may start a separation, but heat, memory and the screen locking make finishing a whole song unlikely. Use a computer.</li>
 </ul>
@@ -115,11 +112,10 @@ const stemSplitter: ContentPage = {
   path: '/stem-splitter-online-free/',
   title: 'Free Online Stem Splitter: Six Stems, Nothing Uploaded',
   description:
-    'Stemina is a free stem splitter that runs in your browser: vocals, drums, bass, guitar, piano and other, with no upload, no account and no track limit.',
+    'Stemina is a free stem splitter that runs in your browser: vocals, drums, bass, guitar, piano and other, with no upload, no account and no track count limit.',
   h1: 'A free stem splitter that runs in your browser',
   lede: 'Most online stem splitters upload your song to a server. Stemina brings the model to your browser instead, so the audio never leaves your computer.',
   lastmod: '2026-10-17',
-  adAfterSection: 2,
   body: `
 <section>
 <h2>What it does</h2>
@@ -139,7 +135,7 @@ const stemSplitter: ContentPage = {
 <h2>How it is different</h2>
 <ul>
 <li><strong>Nothing is uploaded.</strong> There is no server to send audio to. The separation runs in a background thread of your browser tab.</li>
-<li><strong>Free, without limits.</strong> No account, no credits, no daily cap and no length limit. Stems are written to disk as they are made, so a thirty-minute mix uses the same memory as a three-minute song.</li>
+<li><strong>Free, without quotas.</strong> No account, no credits and no daily cap. A single track can be up to 30 minutes long. Stems are written to disk as they are made, but the decoded source stays in memory, so memory grows with length: about 64 MB of source audio for a three-minute song and about 635 MB for thirty minutes.</li>
 <li><strong>Batch processing.</strong> Add several tracks; they run one at a time from an editable queue, and a failed file can be retried without stopping the rest.</li>
 <li><strong>Works offline after the first run.</strong> The model is cached on your device, and finished separations reopen in about a second after a reload.</li>
 <li><strong>No accounts, no tracking.</strong> The app ships no analytics of any kind.</li>
@@ -186,11 +182,11 @@ function faqItem(question: string, answerHtml: string): FaqItem {
 const FAQ_ITEMS: readonly FaqItem[] = [
   faqItem(
     'Is Stemina really free?',
-    'Yes. There is no account, no credits, no trial and no limit on the number or length of tracks. Separation runs on your own hardware, so there is no server bill to pass on. If you find it useful, there may be a “Support Stemina” link in the footer.',
+    'Yes. There is no account, no credits, no trial and no limit on how many tracks you separate. A single track can be up to 30 minutes long, because the decoded audio has to fit in the browser tab’s memory. Separation runs on your own hardware, so there is no server bill to pass on. If you find it useful, there may be a “Support Stemina” link in the footer.',
   ),
   faqItem(
     'Is my audio uploaded anywhere?',
-    "No. Decoding, separation, playback and export all happen inside your browser tab. Close the tab and the audio is gone with it, unless you keep a finished separation, which stays in your browser's own storage on this device.",
+    "No. Decoding, separation, playback and export all happen inside your browser tab. Nothing leaves your device, but it is kept on it: every finished separation, with a copy of the original file, is saved automatically in your browser's private storage for this site, so you can reopen it later. Remove one with Delete under Stored projects on the start screen, or clear this site's data in your browser settings to remove everything. A run that is interrupted leaves partial files, which are removed automatically after six hours.",
   ),
   faqItem(
     'What network requests does the app make?',
@@ -206,7 +202,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   ),
   faqItem(
     'How long does a separation take?',
-    'It depends on your graphics chip. The slowest GPU profiled so far, an integrated Intel Iris Xe, takes about 17.6 seconds per four-second segment, so a four-minute song takes roughly 18 minutes there; a dedicated graphics card is much faster. On the WebAssembly fallback, the 15-second sample took just under two minutes.',
+    'It depends on your graphics chip. The slowest GPU profiled so far, an integrated Intel Iris Xe, takes about 17.6 seconds per four-second segment. At the default 25 % overlap a four-minute song is 80 segments, so it takes roughly 23½ minutes there, plus loading the model; a dedicated graphics card is much faster. On the WebAssembly fallback, the 15-second sample took just under two minutes.',
   ),
   faqItem(
     'Why is there a large download the first time?',
@@ -226,7 +222,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   ),
   faqItem(
     'How do I make an instrumental or karaoke version?',
-    'Mute the vocal lane in the Mix bench to listen, then export the other five stems (as a ZIP or an Ableton project) and combine them in your audio editor. Stemina exports stems rather than a single bounced mix.',
+    'Mute the vocal lane in the Mix bench to listen. Muting affects playback only: the ZIP and the Ableton project always contain all six stems. Export them, then delete or mute the vocal track in your audio editor and combine the other five. Stemina exports stems rather than a single bounced mix.',
   ),
   faqItem(
     'Why does a stem tick or hiss?',
@@ -254,7 +250,6 @@ const faq: ContentPage = {
   h1: 'Frequently asked questions',
   lede: 'Everything people ask about Stemina, answered plainly. Short version: it is free, it runs on your device, and your audio is never uploaded.',
   lastmod: '2026-10-17',
-  adAfterSection: 1,
   faq: FAQ_ITEMS,
   body: '',
 };
