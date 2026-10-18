@@ -4,6 +4,13 @@ import { createRequire } from 'node:module';
 import { copyFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { CONTENT_PAGES } from './src/content/pages';
 import { renderContentPage } from './src/content/render';
+import {
+  AGENTPROSE_DIR,
+  AGENTPROSE_FILES,
+  AGENTPROSE_VERSION,
+  buildAgentproseIndex,
+  buildAtomFeed,
+} from './src/content/agentprose';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -125,6 +132,78 @@ function contentPages(): Plugin {
 }
 
 /**
+ * What AI agents and the agentprose Cloud crawler read (src/content/agentprose.ts):
+ *
+ * - `/agentprose.json`: the site index, every guide page plus the app's own
+ *   description (llms.txt) with full Markdown inline. Cloud reads it before
+ *   feeds and the sitemap, so the guides are indexed whole rather than guessed
+ *   at from HTML.
+ * - `/feed.xml`: an Atom feed of the guide pages.
+ * - `/vendor/agentprose/<version>/`: the agentprose script itself, copied from
+ *   the pinned devDependency so the guide pages load no cross-origin script.
+ */
+function agentprose(): Plugin {
+  let root = process.cwd();
+  const dist = () =>
+    join(dirname(require.resolve('agentprose/package.json', { paths: [root] })), 'dist');
+  const homeMarkdown = () => readFileSync(join(root, 'public', 'llms.txt'), 'utf8');
+  const homeUpdated = () => {
+    const sitemap = readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8');
+    return (
+      /<loc>https:\/\/stemina\.bpmtech\.no\/<\/loc>\s*<lastmod>([\d-]+)<\/lastmod>/.exec(
+        sitemap,
+      )?.[1] ?? '2026-07-31'
+    );
+  };
+  const index = () =>
+    `${JSON.stringify(buildAgentproseIndex(CONTENT_PAGES, { markdown: homeMarkdown(), updated: homeUpdated() }), null, 2)}\n`;
+  return {
+    name: 'stemina:agentprose',
+    configResolved(resolved) {
+      root = resolved.root;
+      const installed = (
+        JSON.parse(readFileSync(join(dist(), '..', 'package.json'), 'utf8')) as { version: string }
+      ).version;
+      if (installed !== AGENTPROSE_VERSION) {
+        throw new Error(
+          `agentprose ${installed} is installed but src/content/agentprose.ts says ${AGENTPROSE_VERSION}. ` +
+            'Update AGENTPROSE_VERSION together with the pinned devDependency.',
+        );
+      }
+    },
+    configureServer(server) {
+      const prefix = `/${AGENTPROSE_DIR}/`;
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0] ?? '';
+        if (url === '/agentprose.json') {
+          res.setHeader('Content-Type', 'application/json');
+          return res.end(index());
+        }
+        if (url === '/feed.xml') {
+          res.setHeader('Content-Type', 'application/atom+xml; charset=utf-8');
+          return res.end(buildAtomFeed(CONTENT_PAGES));
+        }
+        const name = url.startsWith(prefix) ? url.slice(prefix.length) : '';
+        if (!(AGENTPROSE_FILES as readonly string[]).includes(name)) return next();
+        res.setHeader('Content-Type', 'text/javascript');
+        res.end(readFileSync(join(dist(), name)));
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'agentprose.json', source: index() });
+      this.emitFile({ type: 'asset', fileName: 'feed.xml', source: buildAtomFeed(CONTENT_PAGES) });
+      for (const name of AGENTPROSE_FILES) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `${AGENTPROSE_DIR}/${name}`,
+          source: readFileSync(join(dist(), name)),
+        });
+      }
+    },
+  };
+}
+
+/**
  * Cross-origin isolation is required for SharedArrayBuffer, which ONNX Runtime
  * Web needs for multi-threaded WASM. The dev server must mirror the headers
  * that `staticwebapp.config.json` sets in production, otherwise threading
@@ -140,7 +219,7 @@ const crossOriginIsolationHeaders = {
 };
 
 export default defineConfig({
-  plugins: [react(), ortRuntimeAssets(), contentPages()],
+  plugins: [react(), ortRuntimeAssets(), contentPages(), agentprose()],
   server: { headers: crossOriginIsolationHeaders },
   preview: { headers: crossOriginIsolationHeaders },
   worker: { format: 'es' },

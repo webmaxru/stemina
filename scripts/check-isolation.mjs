@@ -47,6 +47,8 @@ const DISCOVERY_FILES = {
   'icon-512.png': '/*.png',
   'icon-maskable-512.png': '/*.png',
   'og-cover.png': '/*.png',
+  'agentprose.json': '/*.json',
+  'feed.xml': '/*.xml',
 };
 
 /** Tags that decide how the page is titled, linked and previewed. */
@@ -202,6 +204,69 @@ for (const route of config.routes ?? []) {
 notes.push(
   `${CONTENT_PAGES.length} guide pages prerendered, canonical, in the sitemap, same-origin only`,
 );
+
+/**
+ * agentprose (ADR-0007): the guide pages carry exactly one agentprose script,
+ * served from this origin out of the pinned devDependency; the app carries
+ * none, because ADR-0005 promises the model download is its only request.
+ * `/agentprose.json` is what the agentprose Cloud crawler reads first, so it
+ * must parse and list every guide page with its Markdown.
+ */
+if (/agentprose/i.test(html)) {
+  failures.push('index.html mentions agentprose: the app itself must stay script-free (ADR-0005)');
+}
+if (!excluded.includes('/vendor/*')) {
+  failures.push('staticwebapp.config.json: /vendor/* is not excluded from the SPA fallback');
+}
+const agentproseSrcs = new Set();
+for (const path of CONTENT_PAGES) {
+  const file = `dist${path}index.html`;
+  if (!existsSync(file)) continue;
+  const tags =
+    (await readFile(file, 'utf8')).match(/<script[^>]+agentprose[^>]*><\/script>/g) ?? [];
+  if (tags.length !== 1) {
+    failures.push(`${file} has ${tags.length} agentprose script tags, expected exactly one`);
+    continue;
+  }
+  const src = /src="(\/vendor\/agentprose\/[^"]+)"/.exec(tags[0])?.[1];
+  if (!src) failures.push(`${file}: the agentprose script is not served from /vendor/agentprose/`);
+  else agentproseSrcs.add(src);
+  if (!/data-key="pk_[A-Za-z0-9_-]+"/.test(tags[0]) || !/\bdefer\b/.test(tags[0])) {
+    failures.push(`${file}: the agentprose script needs its data-key and defer`);
+  }
+}
+for (const src of agentproseSrcs) {
+  for (const name of [src, src.replace(/agentprose\.min\.js$/, 'agentprose.index.min.js')]) {
+    if (!existsSync(`dist${name}`))
+      failures.push(`dist${name} is missing: the guide pages would 404 it`);
+  }
+}
+if (existsSync('dist/agentprose.json')) {
+  try {
+    const index = JSON.parse(await readFile('dist/agentprose.json', 'utf8'));
+    const urls = (index.posts ?? []).map((post) => post.url);
+    for (const path of CONTENT_PAGES) {
+      if (!urls.includes(`https://stemina.bpmtech.no${path}`)) {
+        failures.push(`agentprose.json does not list ${path}`);
+      }
+    }
+    const bad = (index.posts ?? []).filter(
+      (post) =>
+        !post.title ||
+        !post.markdown ||
+        !String(post.url).startsWith('https://stemina.bpmtech.no/'),
+    );
+    if (bad.length > 0)
+      failures.push(
+        `agentprose.json has ${bad.length} post(s) without title, Markdown or a same-origin URL`,
+      );
+    notes.push(
+      `agentprose.json lists ${urls.length} posts; guide pages load agentprose from this origin only`,
+    );
+  } catch (error) {
+    failures.push(`agentprose.json is not valid JSON: ${error.message}`);
+  }
+}
 
 const manifest = existsSync('dist/site.webmanifest')
   ? JSON.parse(await readFile('dist/site.webmanifest', 'utf8'))

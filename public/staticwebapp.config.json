@@ -10,13 +10,15 @@
       "/how-to-separate-vocals/*",
       "/stem-splitter-online-free/*",
       "/faq/*",
+      "/vendor/*",
       "/*.svg",
       "/*.wasm",
       "/*.png",
       "/*.ico",
       "/*.txt",
       "/*.xml",
-      "/*.webmanifest"
+      "/*.webmanifest",
+      "/*.json"
     ]
   },
   "globalHeaders": {
@@ -40,6 +42,12 @@
       }
     },
     {
+      "route": "/vendor/*",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable"
+      }
+    },
+    {
       "route": "/talk/fonts/*",
       "headers": {
         "Cache-Control": "public, max-age=31536000, immutable"
@@ -52,7 +60,7 @@
       }
     },
     {
-      "route": "/*.{txt,xml,webmanifest}",
+      "route": "/*.{txt,xml,webmanifest,json}",
       "headers": {
         "Cache-Control": "public, max-age=3600"
       }

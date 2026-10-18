@@ -112,7 +112,7 @@ what you download. [Why that stays true](docs/audio-artifacts.md).
 | [Ticks and hiss](docs/audio-artifacts.md)  | What they are, and why no filter removes them                        |
 | [Phones and tablets](docs/mobile.md)       | What was measured, and the honest judgement                          |
 | [The build story](docs/build-story.md)     | The whole thing as one story — what broke, what measurement reversed |
-| [Decisions (ADRs)](docs/adr/)              | Six of them, starting with why not Transformers.js                   |
+| [Decisions (ADRs)](docs/adr/)              | Seven of them, starting with why not Transformers.js                 |
 
 The conference talk this became is a self-contained deck at
 [`/talk/`](https://stemina.bpmtech.no/talk/). It opens from `file://` too, so it

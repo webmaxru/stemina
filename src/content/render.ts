@@ -1,3 +1,4 @@
+import { AGENTPROSE_SCRIPT_TAG, FEED_PATH } from './agentprose';
 import { SITE_ORIGIN, type ContentPage } from './pages';
 
 function escapeHtml(text: string): string {
@@ -72,6 +73,10 @@ function faqBody(page: ContentPage): string {
  * so any third-party script on them could read the app's origin-private file
  * system — saved stems and original recordings included. Ads, if ever wanted,
  * belong on a separate origin; see docs/monetization/adsense.md.
+ *
+ * The one script they do carry is agentprose, served from this origin out of a
+ * pinned devDependency, never from a CDN; see src/content/agentprose.ts and
+ * ADR-0007.
  */
 export function renderContentPage(page: ContentPage, all: readonly ContentPage[]): string {
   const url = `${SITE_ORIGIN}${page.path}`;
@@ -92,6 +97,7 @@ export function renderContentPage(page: ContentPage, all: readonly ContentPage[]
           url,
           name: page.title,
           inLanguage: 'en',
+          datePublished: page.published ?? page.lastmod,
           dateModified: page.lastmod,
           isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
           mainEntity: page.faq.map((item) => ({
@@ -108,6 +114,7 @@ export function renderContentPage(page: ContentPage, all: readonly ContentPage[]
           url,
           mainEntityOfPage: url,
           inLanguage: 'en',
+          datePublished: page.published ?? page.lastmod,
           dateModified: page.lastmod,
           image: `${SITE_ORIGIN}/og-cover.png`,
           author: { '@type': 'Person', name: 'Maxim Salnikov', url: 'https://github.com/webmaxru' },
@@ -141,6 +148,9 @@ export function renderContentPage(page: ContentPage, all: readonly ContentPage[]
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="en">
+<meta property="article:published_time" content="${page.published ?? page.lastmod}">
+<meta property="article:modified_time" content="${page.lastmod}">
+<meta property="article:author" content="Maxim Salnikov">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${escapeHtml(page.title)}">
 <meta name="twitter:description" content="${escapeHtml(page.description)}">
@@ -148,11 +158,13 @@ export function renderContentPage(page: ContentPage, all: readonly ContentPage[]
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/atom+xml" title="Stemina guides" href="${FEED_PATH}">
 <link rel="preload" href="/talk/fonts/saira-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
 <style>${STYLE}</style>
 <script type="application/ld+json">
 ${jsonLd({ '@context': 'https://schema.org', '@graph': graph })}
 </script>
+${AGENTPROSE_SCRIPT_TAG}
 </head>
 <body>
 <header class="top">
