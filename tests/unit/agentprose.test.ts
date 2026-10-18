@@ -22,8 +22,9 @@ const index = buildAgentproseIndex(CONTENT_PAGES, {
 });
 
 describe('agentprose script tag', () => {
-  it('pins the same exact version as package.json', () => {
-    expect(pkg.devDependencies.agentprose).toBe(AGENTPROSE_VERSION);
+  it('follows the exact version pinned in package.json (no ranges)', () => {
+    expect(pkg.devDependencies.agentprose).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(AGENTPROSE_VERSION).toBe(pkg.devDependencies.agentprose);
   });
 
   it('is served from this origin with the site key and defer', () => {
@@ -32,6 +33,8 @@ describe('agentprose script tag', () => {
     );
     expect(AGENTPROSE_SCRIPT_TAG).toContain(`data-key="${AGENTPROSE_SITE_KEY}"`);
     expect(AGENTPROSE_SCRIPT_TAG).toContain('data-cloud="https://agentprose.cloud"');
+    // No runtime-injected cross-origin polyfill on the app's origin (ADR-0007).
+    expect(AGENTPROSE_SCRIPT_TAG).toContain('data-polyfill="false"');
     expect(AGENTPROSE_SCRIPT_TAG).toMatch(/\sdefer><\/script>$/);
   });
 

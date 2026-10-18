@@ -234,6 +234,16 @@ for (const path of CONTENT_PAGES) {
   if (!/data-key="pk_[A-Za-z0-9_-]+"/.test(tags[0]) || !/\bdefer\b/.test(tags[0])) {
     failures.push(`${file}: the agentprose script needs its data-key and defer`);
   }
+  // From 0.1.1 agentprose injects the MCP-B polyfill from jsDelivr unless told
+  // not to; that would be a cross-origin script added at runtime, out of sight of
+  // the check above. Off, or a same-origin copy, are the only acceptable values.
+  const polyfill = /data-polyfill="([^"]*)"/.exec(tags[0])?.[1];
+  if (polyfill !== 'false' && !/^\/(?!\/)/.test(polyfill ?? '')) {
+    failures.push(
+      `${file}: the agentprose script needs data-polyfill="false" (or a same-origin path), ` +
+        'otherwise it loads the WebMCP polyfill from a CDN onto the app origin',
+    );
+  }
 }
 for (const src of agentproseSrcs) {
   for (const name of [src, src.replace(/agentprose\.min\.js$/, 'agentprose.index.min.js')]) {

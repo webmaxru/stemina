@@ -1,3 +1,4 @@
+import pkg from '../../package.json';
 import { SITE_ORIGIN, type ContentPage } from './pages';
 
 /**
@@ -22,8 +23,23 @@ import { SITE_ORIGIN, type ContentPage } from './pages';
  * only network request is the model download. See ADR-0007.
  */
 
-/** Must match the exact version pinned in package.json; the build checks it. */
-export const AGENTPROSE_VERSION = '0.1.0';
+/**
+ * The exact version pinned in package.json's devDependencies, read from there so
+ * an upgrade is a one-line change that Dependabot (or `npm run agentprose:update`)
+ * makes on its own: the vendored path, the script tag and the index generator
+ * all follow it. The build fails if the installed package disagrees, and a range
+ * (`^0.1.0`) is refused, because the bytes on this origin must be the reviewed ones.
+ */
+export const AGENTPROSE_VERSION: string = exactVersion(pkg.devDependencies.agentprose);
+
+function exactVersion(spec: string | undefined): string {
+  if (!spec || !/^\d+\.\d+\.\d+$/.test(spec)) {
+    throw new Error(
+      `package.json must pin agentprose to an exact version (got ${String(spec)}); see ADR-0007.`,
+    );
+  }
+  return spec;
+}
 
 /** The site's public key from the agentprose Cloud dashboard. Publishable by design. */
 export const AGENTPROSE_SITE_KEY = 'pk_12uGOjwIQmPgmj4o';
@@ -39,9 +55,15 @@ export const AGENTPROSE_DIR = `vendor/agentprose/${AGENTPROSE_VERSION}`;
  */
 export const AGENTPROSE_FILES = ['agentprose.min.js', 'agentprose.index.min.js'] as const;
 
+/**
+ * `data-polyfill="false"`: from 0.1.1 the script injects the MCP-B WebMCP polyfill
+ * from cdn.jsdelivr.net in browsers without native WebMCP. That would be a
+ * cross-origin script on the app's origin, added at runtime where the build check
+ * cannot see it, so it is turned off here ("false" means off in 0.1.0 and 0.1.x).
+ */
 export const AGENTPROSE_SCRIPT_TAG =
   `<script src="/${AGENTPROSE_DIR}/agentprose.min.js" ` +
-  `data-cloud="${AGENTPROSE_CLOUD}" data-key="${AGENTPROSE_SITE_KEY}" defer></script>`;
+  `data-cloud="${AGENTPROSE_CLOUD}" data-key="${AGENTPROSE_SITE_KEY}" data-polyfill="false" defer></script>`;
 
 export const FEED_PATH = '/feed.xml';
 export const INDEX_PATH = '/agentprose.json';

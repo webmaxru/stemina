@@ -25,8 +25,9 @@ Two existing rules constrain where and how it can run:
   `/stem-splitter-online-free/`, `/faq/`), once, in the `<head>`, with `defer`.
 - It is served from this origin, at `/vendor/agentprose/<version>/`, copied at
   build time from the exact-pinned `agentprose` devDependency. package-lock.json
-  fixes the bytes, and the build fails if `AGENTPROSE_VERSION` in
-  `src/content/agentprose.ts` and the installed version disagree.
+  fixes the bytes. `AGENTPROSE_VERSION` in `src/content/agentprose.ts` is read
+  from that pin (a range is refused), and the build fails if the installed
+  version disagrees.
 - The app shell (`index.html`) carries no agentprose, and the build check says so.
 - The build also writes `/agentprose.json` (every guide page plus llms.txt as
   inline Markdown, the format agentprose Cloud reads first) and `/feed.xml`
@@ -42,11 +43,40 @@ query, never page content and never anything from the app. Both endpoints answer
 with CORS for this origin, so cross-origin isolation (COEP `require-corp`) is
 unaffected. The FAQ says this in plain words.
 
+## Updates (amended 2026-10-18)
+
+agentprose Cloud now recommends its evergreen channel,
+`https://agentprose.cloud/v/0/agentprose.min.js`, which always serves the latest
+compatible 0.x (cached about an hour), so library fixes reach sites without a
+code change. Stemina does not use it: it is a cross-origin script, so the
+isolation check rejects it, and it would let code that nobody here reviewed run
+next to the saved stems.
+
+The self-hosted copy gets an update path instead:
+
+- `.github/dependabot.yml` checks npm daily and opens a PR as soon as a new
+  agentprose 0.x is published (majors are ignored and taken on purpose).
+- That PR only touches the pin in package.json and package-lock.json; the
+  vendored path, the script tag and the index generator follow the pin, so
+  Verify builds and checks exactly what would ship.
+- `npm run agentprose:update` does the same by hand (latest 0.x, exact pin).
+- The tag carries `data-polyfill="false"`. From 0.1.1 agentprose injects the
+  MCP-B WebMCP polyfill from cdn.jsdelivr.net in browsers without native
+  WebMCP; that would be a cross-origin script added at runtime, which the
+  static check cannot see, so it is off here and the build check requires it
+  (a same-origin polyfill path would also pass). Browsers with native WebMCP,
+  or an extension that provides it, still get the tools.
+
+Trade-off: fixes arrive in a day plus a review and a deploy, not within the
+hour the evergreen channel gives, and someone has to merge the PR. In exchange
+the bytes on this origin are always ones that passed review and the build
+check, and nothing changes underneath the app.
+
 ## Consequences
 
-- Upgrading agentprose is a deliberate change: bump the devDependency and
-  `AGENTPROSE_VERSION` together. The versioned path makes the files safe to
-  cache for a year.
+- Upgrading agentprose is a reviewed PR (usually Dependabot's) that changes the
+  exact pin; nothing else needs editing. The versioned path makes the files
+  safe to cache for a year.
 - The jsDelivr one-liner from the dashboard would also work functionally
   (jsDelivr sends `Cross-Origin-Resource-Policy: cross-origin`), but it would put
   third-party code on the app's origin and make a cross-origin request on every
