@@ -41,6 +41,8 @@ anywhere, so there is no privacy policy to read and no data to delete.
 - [Free stem splitter in the browser](https://stemina.bpmtech.no/stem-splitter-online-free/): what it does, requirements, honest limits.
 - [FAQ](https://stemina.bpmtech.no/faq/): privacy, browsers, speed, formats.
 - [Stemina](https://stemina.bpmtech.no/): the application itself.
+- [agentprose.json](https://stemina.bpmtech.no/agentprose.json): every guide as Markdown in one JSON file; the guide pages also expose read-only WebMCP tools (agentprose) for search and citation.
+- [Guides feed](https://stemina.bpmtech.no/feed.xml): Atom feed of the guide pages.
 - [BS-RoFormer](https://github.com/lucidrains/BS-RoFormer): the architecture the model implements.
 - [Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training): the framework the checkpoint was trained in.
 - [bs-roformer-sw-6stem-onnx](https://huggingface.co/elicwhite/bs-roformer-sw-6stem-onnx): the exact ONNX export Stemina downloads and runs.

@@ -34,6 +34,8 @@ export interface ContentPage {
   /** Article body (trusted, hand-written HTML). */
   readonly body: string;
   readonly faq?: readonly FaqItem[];
+  /** First published, `YYYY-MM-DD`; defaults to `lastmod`. */
+  readonly published?: string;
   readonly lastmod: string;
 }
 
@@ -48,6 +50,7 @@ const howToSeparateVocals: ContentPage = {
     'Pull the vocals out of any song in your browser with Stemina: free, no account, and your audio never leaves the device. Steps and tips for a cleaner stem.',
   h1: 'How to separate vocals from a song',
   lede: 'Stemina splits a track into six stems — vocals, drums, bass, guitar, piano and everything else — on your own computer. Nothing is uploaded, there is no account, and it costs nothing.',
+  published: '2026-10-17',
   lastmod: '2026-10-17',
   body: `
 <section>
@@ -115,6 +118,7 @@ const stemSplitter: ContentPage = {
     'Stemina is a free stem splitter that runs in your browser: vocals, drums, bass, guitar, piano and other, with no upload, no account and no track count limit.',
   h1: 'A free stem splitter that runs in your browser',
   lede: 'Most online stem splitters upload your song to a server. Stemina brings the model to your browser instead, so the audio never leaves your computer.',
+  published: '2026-10-17',
   lastmod: '2026-10-17',
   body: `
 <section>
@@ -193,6 +197,10 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     'One: it downloads the separation model from Hugging Face the first time, then keeps it on your device. The app ships no analytics and no third-party scripts. A link you click, such as the support link, opens another site in a new tab like any link.',
   ),
   faqItem(
+    'What is the script on these guide pages?',
+    'The guide pages, not the app, include <a href="https://www.npmjs.com/package/agentprose" rel="noopener noreferrer">agentprose</a>, an open-source script that gives AI assistants in your browser read-only tools to search and quote these guides. It is served from this site, sets no cookies and makes no request when the page loads. Only when an AI agent uses one of its tools does it contact agentprose.cloud, with the search query and the tool’s name — never your audio, and never anything from the app.',
+  ),
+  faqItem(
     'Which stems do I get?',
     'Six: vocals, drums, bass, guitar, piano and other. “Other” is everything that is not one of the first five, such as synths, strings and pads. The model always produces all six in one pass.',
   ),
@@ -249,6 +257,7 @@ const faq: ContentPage = {
     'Answers about Stemina, the free in-browser stem splitter: privacy, browsers, speed, the model download, file formats, phones and using the stems.',
   h1: 'Frequently asked questions',
   lede: 'Everything people ask about Stemina, answered plainly. Short version: it is free, it runs on your device, and your audio is never uploaded.',
+  published: '2026-10-17',
   lastmod: '2026-10-17',
   faq: FAQ_ITEMS,
   body: '',

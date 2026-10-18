@@ -137,6 +137,8 @@ ergonomics people expect. The reasoning is in
 - [ADR-0005](adr/0005-no-analytics.md) — why there is no telemetry at all
 - [ADR-0006](adr/0006-opfs-for-model-weights.md) — why the model lives in OPFS
   rather than Cache Storage
+- [ADR-0007](adr/0007-agentprose-on-guide-pages.md) — agentprose on the guide
+  pages only, served from this origin
 
 The whole build told as one story — what broke, what measurement reversed, and
 what is still unverified — is in [the build story](build-story.md).

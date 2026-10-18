@@ -7,10 +7,11 @@
 User-agent: *
 Allow: /
 
-# Build output and the ONNX Runtime binaries. Not content; crawling them
+# Build output, the ONNX Runtime binaries and the agentprose script. Not content; crawling them
 # costs a crawler ~27 MB and returns nothing readable.
 Disallow: /assets/
 Disallow: /ort/
+Disallow: /vendor/
 
 # AI assistants and answer engines are welcome, on the same terms.
 User-agent: GPTBot
@@ -36,5 +37,6 @@ User-agent: YouBot
 Allow: /
 Disallow: /assets/
 Disallow: /ort/
+Disallow: /vendor/
 
 Sitemap: https://stemina.bpmtech.no/sitemap.xml

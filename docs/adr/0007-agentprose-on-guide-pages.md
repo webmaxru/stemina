@@ -1,0 +1,53 @@
+# ADR-0007: agentprose on the guide pages, served from this origin
+
+- **Status:** Accepted
+- **Date:** 2026-10-18
+- **Related:** ADR-0004 (cross-origin isolation), ADR-0005 (no analytics)
+
+## Context
+
+Stemina is registered with [agentprose Cloud](https://agentprose.cloud), which
+keeps a search index of the site and gives AI agents in the browser read-only
+WebMCP tools for it (search the guides, read one as Markdown, quote it with a
+deep link) through the open-source [agentprose](https://www.npmjs.com/package/agentprose)
+script. The dashboard's install snippet loads that script from jsDelivr.
+
+Two existing rules constrain where and how it can run:
+
+- The guide pages share an origin with the app, so any script on them can read
+  the app's origin-private storage: saved stems and original recordings.
+  `scripts/check-isolation.mjs` therefore refuses cross-origin scripts there.
+- ADR-0005 promises that the app's only network request is the model download.
+
+## Decision
+
+- The script runs on the guide pages only (`/how-to-separate-vocals/`,
+  `/stem-splitter-online-free/`, `/faq/`), once, in the `<head>`, with `defer`.
+- It is served from this origin, at `/vendor/agentprose/<version>/`, copied at
+  build time from the exact-pinned `agentprose` devDependency. package-lock.json
+  fixes the bytes, and the build fails if `AGENTPROSE_VERSION` in
+  `src/content/agentprose.ts` and the installed version disagree.
+- The app shell (`index.html`) carries no agentprose, and the build check says so.
+- The build also writes `/agentprose.json` (every guide page plus llms.txt as
+  inline Markdown, the format agentprose Cloud reads first) and `/feed.xml`
+  (Atom, linked from every page's `<head>`).
+
+## What the script does on the network
+
+Nothing on page load: it registers its tools without a request. When an AI
+agent calls a site-wide tool it reads `/agentprose.json` from this origin; a
+search goes to `agentprose.cloud/v1/search`, and each tool call sends a beacon
+to `agentprose.cloud/v1/collect` with the tool name, timing, page and search
+query, never page content and never anything from the app. Both endpoints answer
+with CORS for this origin, so cross-origin isolation (COEP `require-corp`) is
+unaffected. The FAQ says this in plain words.
+
+## Consequences
+
+- Upgrading agentprose is a deliberate change: bump the devDependency and
+  `AGENTPROSE_VERSION` together. The versioned path makes the files safe to
+  cache for a year.
+- The jsDelivr one-liner from the dashboard would also work functionally
+  (jsDelivr sends `Cross-Origin-Resource-Policy: cross-origin`), but it would put
+  third-party code on the app's origin and make a cross-origin request on every
+  guide page view, which is exactly what the isolation check exists to prevent.
