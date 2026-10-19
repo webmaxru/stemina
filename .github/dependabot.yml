@@ -1,0 +1,24 @@
+# Proposes agentprose upgrades as pull requests (ADR-0007).
+#
+# The guide pages serve agentprose from this origin, pinned to an exact version,
+# so a new release only reaches the site through a reviewed PR. Dependabot opens
+# that PR as soon as a new 0.x is on npm; Verify builds it and
+# scripts/check-isolation.mjs confirms the guide pages still load agentprose from
+# /vendor/agentprose/<version>/ only. Merging and deploying stays a human step.
+# Only agentprose is watched here: other dependencies keep their manual cadence.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: agentprose
+    ignore:
+      # A new major (1.x) may change the snippet contract; take it on purpose.
+      - dependency-name: agentprose
+        update-types: ['version-update:semver-major']
+    versioning-strategy: increase
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: 'chore(deps)'

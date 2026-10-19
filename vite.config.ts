@@ -166,8 +166,8 @@ function agentprose(): Plugin {
       ).version;
       if (installed !== AGENTPROSE_VERSION) {
         throw new Error(
-          `agentprose ${installed} is installed but src/content/agentprose.ts says ${AGENTPROSE_VERSION}. ` +
-            'Update AGENTPROSE_VERSION together with the pinned devDependency.',
+          `agentprose ${installed} is installed but package.json pins ${AGENTPROSE_VERSION}. ` +
+            'Run `npm install` (or `npm run agentprose:update`) so node_modules matches the pin.',
         );
       }
     },
