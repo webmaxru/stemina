@@ -45,7 +45,7 @@ const fakeAdapter = { features: new Set<string>(), limits: {}, info: {} };
 
 beforeEach(() => {
   create.mockReset();
-  env.webgpu.powerPreference = undefined;
+  delete env.webgpu.powerPreference;
   // WebGPU has to look present — API and an adapter — or the backend is
   // skipped before it can hang.
   Object.defineProperty(globalThis, 'navigator', {
