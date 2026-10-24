@@ -28,6 +28,7 @@ vi.mock('onnxruntime-web', () => ({
 
 const { createSession, SessionCreationError } = await import('../src/runtime/session');
 const { BS_ROFORMER_SW_6STEM } = await import('../src/registry');
+const { env } = await import('onnxruntime-web');
 
 function fakeSession() {
   return {
@@ -44,6 +45,7 @@ const fakeAdapter = { features: new Set<string>(), limits: {}, info: {} };
 
 beforeEach(() => {
   create.mockReset();
+  delete env.webgpu.powerPreference;
   // WebGPU has to look present — API and an adapter — or the backend is
   // skipped before it can hang.
   Object.defineProperty(globalThis, 'navigator', {
@@ -72,6 +74,35 @@ describe('a browser with the WebGPU API but no adapter', () => {
     expect(session.device).toBe('wasm');
     expect(fallbacks).toEqual(['webgpu->wasm:unsupported']);
     expect(create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WebGPU adapter preference', () => {
+  it('asks ONNX Runtime for a high-performance adapter before creating the session', async () => {
+    create.mockImplementation(() => {
+      expect(env.webgpu.powerPreference).toBe('high-performance');
+      return Promise.resolve(fakeSession());
+    });
+
+    const session = await createSession(weights, BS_ROFORMER_SW_6STEM, {
+      device: 'webgpu',
+      numThreads: 4,
+    });
+
+    expect(session.device).toBe('webgpu');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not change the adapter preference for a WebAssembly session', async () => {
+    create.mockImplementation(async () => fakeSession());
+
+    const session = await createSession(weights, BS_ROFORMER_SW_6STEM, {
+      device: 'wasm',
+      numThreads: 4,
+    });
+
+    expect(session.device).toBe('wasm');
+    expect(env.webgpu.powerPreference).toBeUndefined();
   });
 });
 

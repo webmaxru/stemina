@@ -58,6 +58,30 @@ seconds, so a four-minute track is 80 segments — about 23½ minutes there.
 
 Raising the overlap makes it slower still, proportionally.
 
+## It uses the integrated GPU instead of the discrete GPU on Windows
+
+Stemina asks ONNX Runtime Web for a **high-performance** WebGPU adapter, but
+that is a preference, not a way to select a particular GPU. On Windows,
+Chrome and Edge can expose the same adapter they use for other browser work —
+often the integrated GPU on a laptop — and may ignore the preference. WebGPU
+does not let Stemina select or combine adapters directly.
+
+Try either browser/Windows setting, then fully restart the browser:
+
+- In Chrome, enable
+  [`chrome://flags/#force-high-performance-gpu`](https://developer.chrome.com/docs/web-platform/webgpu/troubleshooting-tips#windows-specific-limitations)
+  and relaunch. In Edge, use `edge://flags/#force-high-performance-gpu` and
+  relaunch.
+- In Windows **Settings → System → Display → Graphics**, add or select the
+  browser, choose **Options → High performance**, save, and restart it.
+
+To check which adapter the browser exposed, open Stemina's diagnostics and
+look for the **WebGPU adapter** entry; its vendor and description should name
+the discrete GPU. In Task Manager, check the browser's GPU engine on the
+**Details** tab and per-GPU activity on **Performance** while separation is
+running. These settings cannot guarantee a discrete adapter on every driver
+or device.
+
 ## It stops when I switch tabs on a phone
 
 It does, and there is no way to hold it. See [Phones and tablets](mobile.md).
