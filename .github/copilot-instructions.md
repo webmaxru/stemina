@@ -923,6 +923,11 @@ slow compile, so it is worth watching for.
 
 `describeAdapter()` calls `requestAdapter()` before a WebGPU attempt purely to
 log vendor / architecture / `shaderF16` / limits. It does not consume a device.
+Before creating a WebGPU session, set `ort.env.webgpu.powerPreference` to
+`high-performance` so ONNX Runtime requests the browser's preferred
+performance adapter. This is only a hint: Chrome and Edge on Windows may still
+expose the integrated GPU. Never set `ort.env.webgpu.device`; use the Windows
+hybrid-GPU workarounds in `docs/troubleshooting.md` when needed.
 
 ### The warm-up run is off by default, because it was measured
 

@@ -225,6 +225,9 @@ export async function createSession(
     );
 
     try {
+      if (device === 'webgpu') {
+        ort.env.webgpu.powerPreference = 'high-performance';
+      }
       const session = await withDeadline(
         ort.InferenceSession.create(weights, buildSessionOptions(device, options)),
         options.createTimeoutMs ?? DEFAULT_CREATE_TIMEOUT_MS,

@@ -524,6 +524,13 @@ once a session exists, which is enough to attach `uncapturederror` and
 `device.lost`. A lost device throws **nothing**; queued work simply never
 completes, which from outside is indistinguishable from a slow compile.
 
+Before creating a WebGPU session, the app sets
+`ort.env.webgpu.powerPreference` to `high-performance`. This asks the browser
+for its preferred performance adapter; it does not select a specific device.
+Chrome and Edge on Windows may still expose an integrated GPU. The Windows
+workarounds and verification steps are in the
+[troubleshooting guide](troubleshooting.md).
+
 ---
 
 ## Wave two: cutting the sample out
