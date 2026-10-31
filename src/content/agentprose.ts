@@ -53,7 +53,12 @@ export const AGENTPROSE_DIR = `vendor/agentprose/${AGENTPROSE_VERSION}`;
  * Files copied from node_modules/agentprose/dist. The loader fetches the index
  * engine from next to itself, and only when an agent first calls a site-wide tool.
  */
-export const AGENTPROSE_FILES = ['agentprose.min.js', 'agentprose.index.min.js'] as const;
+export const AGENTPROSE_FILES = [
+  'agentprose.min.js',
+  'agentprose.index.min.js',
+  // Loaded by agentprose.min.js on ?agentprose-inspect (relative to its own URL).
+  'agentprose.inspector.min.js',
+] as const;
 
 /**
  * `data-polyfill="false"`: from 0.1.1 the script injects the MCP-B WebMCP polyfill
