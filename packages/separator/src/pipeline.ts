@@ -1,7 +1,10 @@
 import { detectCapabilities, preferredDtype, type CapabilityReport } from './capability';
 import type { Device, ModelContract, ModelDtype, StemId } from './contract';
 import { specTensorLength } from './contract';
-import { evictAll, inspectCache, type DownloadProgress } from './cache/modelCache';
+import type { DownloadProgress } from './cache/modelCache';
+import { deleteAllModels, inspectModel } from './cache/models';
+import { resolveModelStore, type ModelStoreKind } from './cache/modelStore';
+import { requestModelPersistence } from './cache/persist';
 import { isOpfsAvailable } from './cache/opfs';
 import { diagnostic, type DiagnosticEntry, type DiagnosticSink } from './diagnostics';
 import { DEFAULT_MODEL_ID, getModel } from './registry';
@@ -66,6 +69,8 @@ export interface PipelineOptions {
   readonly onDiagnostic?: DiagnosticSink;
   /** Ignore any cached copy and fetch the weights again. */
   readonly forceRefresh?: boolean;
+  /** Which store keeps the weights; defaults to `resolveModelStore()` (URL, localStorage, build). */
+  readonly modelStore?: ModelStoreKind;
   /** Turn on verbose runtime logging. Slower, and worth it when something is wrong. */
   readonly debug?: boolean;
   /** Override the graph optimisation level. See `CreateSessionOptions`. */
@@ -249,8 +254,19 @@ export async function pipeline(
     publish();
   };
 
+  const storeChoice = options.modelStore
+    ? { kind: options.modelStore, source: 'option' as const }
+    : resolveModelStore();
+  const modelStore = storeChoice.kind;
+  // Asked here, on the page: a dedicated worker has no navigator.storage.persist().
+  // Chromium answers from engagement heuristics without a prompt; Firefox may ask.
+  const persisted = await requestModelPersistence();
+
   emit(
     diagnostic('app', 'info', 'Load requested', {
+      modelStore,
+      modelStoreSource: storeChoice.source,
+      storagePersisted: persisted,
       model: contract.id,
       device: options.device ?? 'auto',
       dtype: options.dtype ?? 'auto',
@@ -344,6 +360,7 @@ export async function pipeline(
         device: options.device ?? 'auto',
         capability: capabilities,
         ...(options.forceRefresh ? { forceRefresh: true } : {}),
+        modelStore,
         ...(options.debug ? { debug: true } : {}),
         ...(options.graphOptimizationLevel
           ? { graphOptimizationLevel: options.graphOptimizationLevel }
@@ -562,4 +579,5 @@ function createSink(
 }
 
 /** Whether the weights for a variant are already on disk. */
-export { inspectCache, evictAll };
+/** @deprecated names kept for callers of the previous API. */
+export { inspectModel as inspectCache, deleteAllModels as evictAll };

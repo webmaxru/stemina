@@ -46,8 +46,14 @@ makes is fetching the model once, which it then keeps on the device.
   and the audio is gone with it.
 - **WebGPU, with a real fallback.** If the adapter is missing or the driver
   refuses, the run continues on WebAssembly instead of failing.
-- **Works offline after the first run.** The model is cached in the Origin
-  Private File System, and interrupted downloads resume where they stopped.
+- **Works offline after the first run, and installs as an app.** A service
+  worker keeps the app and the guides on the device, so
+  stemina.bpmtech.no opens with no connection. The model is kept in the Origin
+  Private File System by [offlibrary](https://github.com/webmaxru/offlibrary):
+  checked against the SHA-256 Hugging Face publishes, resumed where an
+  interrupted download stopped, downloaded once across tabs, and deletable
+  from the configure screen. Rollback switches for both are in
+  [ROLLBACK.md](ROLLBACK.md).
 - **Batch processing with an editable queue.** Add several tracks, reorder or
   remove waiting work, monitor overall progress, and retry a failed file
   without stopping the rest.

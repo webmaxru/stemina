@@ -32,10 +32,71 @@
       "purpose": "any"
     },
     {
+      "src": "/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/configure-wide.webp",
+      "sizes": "1280x800",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "Choose the stems and the model for a loaded track"
+    },
+    {
+      "src": "/screenshots/drop-narrow.webp",
+      "sizes": "780x1688",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Drop a track, or try the 15-second sample"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "How to separate vocals",
+      "short_name": "Guide",
+      "url": "/how-to-separate-vocals/",
+      "icons": [
+        {
+          "src": "/shortcuts/icon-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Questions and answers",
+      "short_name": "FAQ",
+      "url": "/faq/",
+      "icons": [
+        {
+          "src": "/shortcuts/icon-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "About Stemina",
+      "short_name": "About",
+      "url": "/about",
+      "icons": [
+        {
+          "src": "/shortcuts/icon-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
 }

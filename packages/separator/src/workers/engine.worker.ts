@@ -1,4 +1,5 @@
-import { inspectCache, loadModelWeights, type DownloadProgress } from '../cache/modelCache';
+import type { DownloadProgress } from '../cache/modelCache';
+import { inspectModel, loadModel } from '../cache/models';
 import { specTensorLength } from '../contract';
 import {
   diagnostic,
@@ -140,9 +141,10 @@ async function init(
     /* ------------------------------------------------------------ weights */
 
     const variant = request.contract.variants[request.dtype];
+    const modelStore = request.modelStore ?? 'offlibrary';
     let cached = false;
     try {
-      const entry = await inspectCache(request.contract, request.dtype);
+      const entry = await inspectModel(request.contract, request.dtype, modelStore);
       cached = entry.complete;
       log(
         'info',
@@ -153,7 +155,11 @@ async function init(
             : 'Nothing on disk — the weights will be fetched in full',
         {
           file: variant.fileName,
-          store: 'OPFS: models/',
+          store:
+            modelStore === 'offlibrary'
+              ? 'offlibrary (OPFS: offlibrary/stemina/models/)'
+              : 'legacy (OPFS: stemina/models/)',
+          verified: modelStore === 'offlibrary' && Boolean(variant.integrity),
           onDisk: entry.bytesAvailable,
           expected: entry.totalBytes,
         },
@@ -180,8 +186,9 @@ async function init(
       }
     };
 
-    const weights = await loadModelWeights(request.contract, request.dtype, {
+    const weights = await loadModel(request.contract, request.dtype, modelStore, {
       onProgress,
+      log: (level, text, data) => log(level, text, data),
       onCacheUnavailable: (reason) =>
         log('warn', 'Could not keep the model on this device; finishing the download in memory', {
           reason,

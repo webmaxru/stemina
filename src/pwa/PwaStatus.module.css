@@ -1,0 +1,42 @@
+.dock {
+  position: fixed;
+  inset-inline: var(--s3);
+  bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  pointer-events: none;
+  z-index: 50;
+}
+
+.note {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+  max-width: min(36rem, 100%);
+  padding: var(--s2) var(--s3);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--bone);
+  background: var(--panel-raised);
+  border: 1px solid var(--rule-bright);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 25%);
+}
+
+.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--live);
+  display: inline-block;
+  margin-right: var(--s2);
+  vertical-align: 0.05em;
+}
+
+.actions {
+  display: inline-flex;
+  gap: var(--s2);
+}

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   BS_ROFORMER_SW_6STEM,
-  inspectCache,
   type ModelCacheEntry,
   type ModelDtype,
   type StemId,
@@ -14,6 +13,8 @@ import { Button } from '../../ui/Button';
 import { Field, FieldGrid, Panel } from '../../ui/Panel';
 import { STEMS, STEM_RGB } from '../../ui/stems';
 import { formatBytes, formatChannels, formatDuration, formatSampleRate } from '../../ui/format';
+import { useOnline } from '../../pwa/useOnline';
+import type * as storageApi from './modelStorage';
 import styles from './ConfigureStage.module.css';
 
 /**
@@ -47,14 +48,38 @@ export function ConfigureStage() {
   const queued = useQueue((state) => state.items.length > 0);
   const reset = useSession((state) => state.reset);
   const report = useCapability((state) => state.report);
+  const online = useOnline();
 
   const [cache, setCache] = useState<readonly ModelCacheEntry[]>([]);
+  const [storage, setStorage] = useState<StorageState | null>(null);
+  const [deleting, setDeleting] = useState<ModelDtype | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    void Promise.all(
-      (['fp16', 'fp32'] as const).map((dtype) => inspectCache(BS_ROFORMER_SW_6STEM, dtype)),
-    ).then(setCache);
-  }, []);
+    let live = true;
+    void import('./modelStorage').then(({ inspectModel, modelStorageUsage }) => {
+      void Promise.all(
+        (['fp16', 'fp32'] as const).map((dtype) => inspectModel(BS_ROFORMER_SW_6STEM, dtype)),
+      ).then((entries) => live && setCache(entries));
+      void modelStorageUsage(BS_ROFORMER_SW_6STEM)
+        .then((usage) => live && setStorage(usage))
+        .catch(() => undefined);
+    });
+    return () => {
+      live = false;
+    };
+  }, [refreshKey]);
+
+  const removeModel = async (dtype: ModelDtype): Promise<void> => {
+    setDeleting(dtype);
+    try {
+      const { deleteModel } = await import('./modelStorage');
+      await deleteModel(BS_ROFORMER_SW_6STEM, dtype);
+    } finally {
+      setDeleting(null);
+      setRefreshKey((key) => key + 1);
+    }
+  };
 
   // The device decides the sensible default, but the person keeps the choice.
   const [touchedDtype, setTouchedDtype] = useState(false);
@@ -176,6 +201,11 @@ export function ConfigureStage() {
                 );
               })}
             </div>
+            <ModelStorage
+              storage={storage}
+              deleting={deleting}
+              onDelete={(dtype) => void removeModel(dtype)}
+            />
           </Panel>
 
           <Panel title="Segment overlap">
@@ -218,10 +248,64 @@ export function ConfigureStage() {
         <span className={styles.variantNote}>
           {cachedFor(settings.dtype)
             ? 'The model is already on this device, so the run starts immediately.'
-            : report && !report.storage.opfs
-              ? `First run downloads ${formatBytes(BS_ROFORMER_SW_6STEM.variants[settings.dtype].byteLength)}. This browser cannot store it, so it downloads again next visit.`
-              : `First run downloads ${formatBytes(BS_ROFORMER_SW_6STEM.variants[settings.dtype].byteLength)} once and keeps it.`}
+            : !online
+              ? `You are offline. The first run downloads ${formatBytes(BS_ROFORMER_SW_6STEM.variants[settings.dtype].byteLength)}, so it needs a connection once.`
+              : report && !report.storage.opfs
+                ? `First run downloads ${formatBytes(BS_ROFORMER_SW_6STEM.variants[settings.dtype].byteLength)}. This browser cannot store it, so it downloads again next visit.`
+                : `First run downloads ${formatBytes(BS_ROFORMER_SW_6STEM.variants[settings.dtype].byteLength)} once and keeps it.`}
         </span>
+      </div>
+    </div>
+  );
+}
+
+type StorageState = Awaited<ReturnType<typeof storageApi.modelStorageUsage>>;
+
+/**
+ * What the model costs this device, and the way to give the space back.
+ *
+ * The weights are the one large thing Stemina keeps, so they get a plain
+ * line: how much, whether the browser has promised to keep it, and a delete
+ * button per stored variant.
+ */
+function ModelStorage({
+  storage,
+  deleting,
+  onDelete,
+}: {
+  readonly storage: StorageState | null;
+  readonly deleting: ModelDtype | null;
+  readonly onDelete: (dtype: ModelDtype) => void;
+}) {
+  if (!storage || storage.variants.length === 0) return null;
+  const stored = storage.variants
+    .map((v) => `${BS_ROFORMER_SW_6STEM.variants[v.dtype].label} ${formatBytes(v.bytes)}`)
+    .join(' + ');
+  return (
+    <div className={styles.storage} data-testid="model-storage">
+      <p className={styles.variantNote}>
+        On this device: {stored}.{' '}
+        {storage.persisted
+          ? 'The browser has agreed to keep it.'
+          : 'The browser may clear it if the disk gets full.'}
+        {storage.quotaBytes
+          ? ` ${formatBytes(storage.quotaBytes - (storage.usageBytes ?? 0))} free for this site.`
+          : ''}
+      </p>
+      <div className={styles.storageActions}>
+        {storage.variants.map((v) => (
+          <Button
+            key={v.dtype}
+            variant="quiet"
+            size="sm"
+            disabled={deleting !== null}
+            onClick={() => onDelete(v.dtype)}
+          >
+            {deleting === v.dtype
+              ? 'Deleting…'
+              : `Delete ${BS_ROFORMER_SW_6STEM.variants[v.dtype].label.toLowerCase()} model`}
+          </Button>
+        ))}
       </div>
     </div>
   );

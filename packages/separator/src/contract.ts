@@ -49,6 +49,12 @@ export interface ModelVariant {
   readonly url: string;
   /** Exact size in bytes, used to validate a cached copy and show real ETAs. */
   readonly byteLength: number;
+  /**
+   * Subresource-Integrity value of the file (`sha256-<base64>`), from the hash
+   * the host publishes. Checked while the bytes stream in, and before a file
+   * already on disk is taken over from another store.
+   */
+  readonly integrity?: string;
   readonly label: string;
   readonly description: string;
 }
@@ -102,7 +108,9 @@ export function frameCount(numSamples: number, stft: StftParams): number {
 /** Element count of one `[1, channels, F, T]` spectrogram tensor. */
 export function specTensorLength(contract: ModelContract): number {
   return (
-    contract.channels * frequencyBins(contract.stft) * frameCount(contract.chunkSamples, contract.stft)
+    contract.channels *
+    frequencyBins(contract.stft) *
+    frameCount(contract.chunkSamples, contract.stft)
   );
 }
 

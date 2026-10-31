@@ -1,6 +1,7 @@
 import type { CapabilityReport } from '../capability';
 import type { Device, ModelContract, ModelDtype, StftParams } from '../contract';
 import type { DownloadProgress } from '../cache/modelCache';
+import type { ModelStoreKind } from '../cache/modelStore';
 import type { DiagnosticEntry } from '../diagnostics';
 import type { GraphOptimizationLevel, SessionFallbackEvent } from '../runtime/session';
 
@@ -72,6 +73,11 @@ export interface EngineInitRequest {
   readonly device: Device;
   readonly capability: CapabilityReport;
   readonly forceRefresh?: boolean;
+  /**
+   * Which store keeps the weights. Resolved on the page (it can read the URL
+   * and localStorage; a worker cannot) and passed in. Default `offlibrary`.
+   */
+  readonly modelStore?: ModelStoreKind;
   /**
    * Turn on verbose runtime logging and forward the runtime's own console
    * output as diagnostics. Off by default because ORT's verbose mode is

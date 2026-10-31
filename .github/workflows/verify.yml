@@ -55,3 +55,50 @@ jobs:
       # silently single-threaded deployment, so it is checked explicitly.
       - name: Check cross-origin isolation headers survive the build
         run: node scripts/check-isolation.mjs
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npx vite build
+
+      # Real Chromium: the model stores against a fake Hugging Face (download,
+      # resume, SHA-256 failure, migration, rollback, two tabs), and the
+      # production build (service worker, offline, isolation, installability).
+      - name: End-to-end tests
+        run: npx playwright test
+
+      - name: Lighthouse (production build, desktop)
+        run: |
+          npx vite preview --port 4173 --strictPort --host 127.0.0.1 &
+          npx --yes wait-on -t 30000 http://127.0.0.1:4173/
+          for path in / /faq/; do
+            npx --yes lighthouse@13 "http://127.0.0.1:4173${path}" --quiet --preset=desktop \
+              --chrome-flags="--headless=new --no-sandbox" \
+              --only-categories=performance,accessibility,best-practices,seo \
+              --output=json --output=html --output-path="./lighthouse$(echo $path | tr / _)"
+          done
+          node -e "for (const f of require('fs').readdirSync('.').filter(f => f.endsWith('.report.json'))) { const r = require('./' + f); console.log(f, Object.fromEntries(Object.entries(r.categories).map(([k, v]) => [k, Math.round(v.score * 100)]))); }"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-and-lighthouse
+          path: |
+            playwright-report/
+            test-results/
+            lighthouse*.html
+            lighthouse*.json
+          retention-days: 14

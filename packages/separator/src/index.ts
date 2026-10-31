@@ -61,13 +61,31 @@ export {
 } from './capability';
 
 export {
-  evictAll,
-  evictModel,
-  inspectCache,
   ModelDownloadError,
   type DownloadProgress,
   type ModelCacheEntry,
 } from './cache/modelCache';
+
+// Store-aware (offlibrary by default, legacy behind the rollback switch). The
+// old names are kept so existing callers see the selected store.
+export {
+  deleteAllModels,
+  deleteAllModels as evictAll,
+  deleteModel,
+  deleteModel as evictModel,
+  inspectModel,
+  inspectModel as inspectCache,
+} from './cache/models';
+export {
+  MODEL_STORE_PARAM,
+  MODEL_STORE_STORAGE_KEY,
+  buildDefaultModelStore,
+  resolveModelStore,
+  type ModelStoreChoice,
+  type ModelStoreKind,
+} from './cache/modelStore';
+export { modelStorageUsage } from './cache/offlibraryStore';
+export { requestModelPersistence } from './cache/persist';
 
 export { isOpfsAvailable, requestPersistence } from './cache/opfs';
 

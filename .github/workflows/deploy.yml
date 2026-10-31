@@ -37,6 +37,11 @@ jobs:
           VITE_SUPPORT_URL: ${{ vars.VITE_SUPPORT_URL }}
           VITE_PRODUCT_HUNT_URL: ${{ vars.VITE_PRODUCT_HUNT_URL }}
           VITE_PRODUCT_HUNT_BADGE: ${{ vars.VITE_PRODUCT_HUNT_BADGE }}
+          # Rollback switches, unset = on (ROLLBACK.md): VITE_MODEL_STORE=legacy
+          # goes back to the old model downloader, VITE_SW=off ships a
+          # self-unregistering service worker.
+          VITE_MODEL_STORE: ${{ vars.VITE_MODEL_STORE }}
+          VITE_SW: ${{ vars.VITE_SW }}
 
       - name: Check the build is deployable
         run: node scripts/check-isolation.mjs

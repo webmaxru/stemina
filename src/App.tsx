@@ -15,6 +15,7 @@ import { Button } from './ui/Button';
 import { useTheme } from './state/themeStore';
 import { productHuntBadge } from './features/launch/launch';
 import { SUPPORT } from './features/support/SupportPrompt';
+import { PwaStatus } from './pwa/PwaStatus';
 import styles from './App.module.css';
 
 const PRODUCT_HUNT = productHuntBadge({
@@ -143,6 +144,7 @@ function AppSurface() {
       </main>
 
       <Footer />
+      <PwaStatus />
     </div>
   );
 }
