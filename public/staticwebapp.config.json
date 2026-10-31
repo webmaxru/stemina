@@ -4,6 +4,7 @@
   "navigationFallback": {
     "rewrite": "/index.html",
     "exclude": [
+      "/sw.js",
       "/assets/*",
       "/ort/*",
       "/talk/*",
@@ -18,7 +19,9 @@
       "/*.txt",
       "/*.xml",
       "/*.webmanifest",
-      "/*.json"
+      "/*.json",
+      "/screenshots/*",
+      "/shortcuts/*"
     ]
   },
   "globalHeaders": {
@@ -29,6 +32,13 @@
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()"
   },
   "routes": [
+    {
+      "route": "/sw.js",
+      "headers": {
+        "Cache-Control": "no-cache",
+        "Service-Worker-Allowed": "/"
+      }
+    },
     {
       "route": "/assets/*",
       "headers": {

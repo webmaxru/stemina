@@ -242,7 +242,11 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   ),
   faqItem(
     'Can I use it offline?',
-    'Yes, after the first run. Once the model is cached, separation needs no network at all.',
+    'Yes, after the first run. Your first separation leaves everything Stemina needs on your device: the app, these guides, the separation engine and the model, which is checked against its published SHA-256 hash. After that you can open stemina.bpmtech.no with no connection at all and separate tracks. Only the first model download needs the network.',
+  ),
+  faqItem(
+    'Can I install Stemina as an app?',
+    'Yes. In Chrome or Edge, use the install icon in the address bar (or Install Stemina in the menu); on Android, Add to Home screen; on iPhone and iPad, Share and then Add to Home Screen. It opens in its own window and works offline after the first run. The model stays on the device until you delete it under Model on the configure screen.',
   ),
   faqItem(
     'Who makes Stemina?',

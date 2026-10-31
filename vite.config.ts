@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin, type ResolvedConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 import { createRequire } from 'node:module';
 import { copyFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { CONTENT_PAGES } from './src/content/pages';
@@ -213,13 +214,109 @@ function agentprose(): Plugin {
  * cross-origin resource policy check only applies to `no-cors` requests, and
  * the HF CDN serves the weights with `Access-Control-Allow-Origin: *`.
  */
+/**
+ * The service worker (src/sw.ts), or, with `VITE_SW=off`, its replacement:
+ * a worker that unregisters itself and deletes Stemina's caches, so every
+ * browser that installed the real one drops it on its next visit (ROLLBACK.md).
+ *
+ * Precached: the app shell, all built JS/CSS, woff2 fonts (the guide pages
+ * use the deck's /talk/fonts/), icons, the guide pages, the agentprose files
+ * they load and the sample track. Not precached:
+ * ONNX Runtime's 27 MB WebAssembly (cached by the worker on first use), the
+ * talk deck, source maps, and the model weights, which never enter Cache
+ * Storage at all (offlibrary keeps them in OPFS).
+ */
+function serviceWorker(mode: string): Plugin[] {
+  const flag = (
+    loadEnv(mode, process.cwd(), 'VITE_SW').VITE_SW ??
+    process.env.VITE_SW ??
+    ''
+  ).trim();
+  const off = flag.toLowerCase() === 'off';
+  // The guide pages are static HTML without the app's bundle; this one small
+  // script lets a reader who lands on a guide get offline support too.
+  const guideRegistration: Plugin = {
+    name: 'stemina:sw-register',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw-register.js',
+        source: off ? GUIDE_SW_UNREGISTER : GUIDE_SW_REGISTER,
+      });
+      if (off) this.emitFile({ type: 'asset', fileName: 'sw.js', source: SELF_UNREGISTERING_SW });
+    },
+  };
+  if (off) return [guideRegistration];
+  return [
+    guideRegistration,
+    ...VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      injectRegister: false,
+      manifest: false,
+      injectManifest: {
+        globPatterns: ['**/*.{js,mjs,css,html,woff2,svg,png,ico,webmanifest,mp3}'],
+        globIgnores: [
+          'talk/*.*',
+          'ort/**',
+          '**/*.map',
+          'og-cover.png',
+          'screenshots/**',
+          'sw.js',
+          'workbox-*.js',
+        ],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+      },
+    }),
+  ];
+}
+
+/** Same rules as src/pwa/serviceWorker.ts: `?sw=off` is remembered, `?sw=on` clears it. */
+const GUIDE_SW_REGISTER = `// Registers Stemina's service worker from the guide pages. See ROLLBACK.md.
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  var param = new URLSearchParams(location.search).get('sw');
+  try {
+    if (param === 'off') localStorage.setItem('stemina:sw', 'off');
+    if (param === 'on') localStorage.removeItem('stemina:sw');
+    if (param !== 'on' && localStorage.getItem('stemina:sw') === 'off') return;
+  } catch (e) {
+    if (param === 'off') return;
+  }
+  addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+  });
+})();
+`;
+
+const GUIDE_SW_UNREGISTER = `// Stemina service worker switched off (VITE_SW=off). See ROLLBACK.md.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(function (rs) {
+    rs.forEach(function (r) { r.unregister(); });
+  });
+}
+`;
+
+/** No client.navigate(): a rollback must not reload a page in the middle of a separation. */
+const SELF_UNREGISTERING_SW = `// Stemina service worker switched off (VITE_SW=off). See ROLLBACK.md.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((names) => Promise.all(names.filter((n) => /^(workbox-precache|stemina-)/.test(n)).map((n) => caches.delete(n))))
+      .then(() => self.registration.unregister()),
+  );
+});
+`;
+
 const crossOriginIsolationHeaders = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
-export default defineConfig({
-  plugins: [react(), ortRuntimeAssets(), contentPages(), agentprose()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), ortRuntimeAssets(), contentPages(), agentprose(), ...serviceWorker(mode)],
   server: { headers: crossOriginIsolationHeaders },
   preview: { headers: crossOriginIsolationHeaders },
   worker: { format: 'es' },
@@ -240,4 +337,4 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: true,
   },
-});
+}));

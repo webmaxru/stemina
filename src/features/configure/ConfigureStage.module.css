@@ -192,6 +192,21 @@
   padding-top: var(--s2);
 }
 
+.storage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--rule-bright);
+}
+
+.storageActions {
+  display: flex;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
 .truth {
   font-size: var(--text-sm);
   color: var(--bone-faint);

@@ -278,6 +278,41 @@ if (existsSync('dist/agentprose.json')) {
   }
 }
 
+/**
+ * The service worker (ADR-0008). `/sw.js` must be a real file, never the SPA
+ * fallback (a worker script answered with index.html fails to install, and an
+ * installed worker that suddenly gets HTML stops updating). It must be served
+ * `no-cache` so a new version is found on the next visit. Its precache must
+ * hold the app shell and every guide page, and must not hold the model or
+ * ORT's 27 MB WebAssembly: the weights live in OPFS (offlibrary), and the
+ * runtime is cached on first use.
+ */
+if (!existsSync('dist/sw.js')) {
+  failures.push('dist/sw.js is missing: the app would not open offline');
+} else {
+  const sw = await readFile('dist/sw.js', 'utf8');
+  if (!excluded.includes('/sw.js')) {
+    failures.push('staticwebapp.config.json: /sw.js is not excluded from the SPA fallback');
+  }
+  const swRoute = (config.routes ?? []).find((route) => route.route === '/sw.js');
+  if (!/no-cache|max-age=0/.test(swRoute?.headers?.['Cache-Control'] ?? '')) {
+    failures.push('staticwebapp.config.json: /sw.js needs Cache-Control: no-cache');
+  }
+  if (/VITE_SW=off/.test(sw)) {
+    notes.push('service worker switched off (VITE_SW=off): dist/sw.js unregisters itself');
+  } else {
+    const precached = [...sw.matchAll(/"url":"([^"]+)"/g)].map((m) => m[1]);
+    const want = ['index.html', ...CONTENT_PAGES.map((path) => `${path.slice(1)}index.html`)];
+    const missing = want.filter((url) => !precached.includes(url));
+    if (missing.length > 0) failures.push(`sw.js does not precache ${missing.join(', ')}`);
+    const forbidden = precached.filter((url) => /\.onnx$|^ort\/|\.map$/.test(url));
+    if (forbidden.length > 0) failures.push(`sw.js precaches ${forbidden.join(', ')}`);
+    if (/huggingface/.test(sw))
+      failures.push('sw.js mentions huggingface: the model must not enter Cache Storage');
+    notes.push(`service worker precaches ${precached.length} files (shell, guides, fonts, icons)`);
+  }
+}
+
 const manifest = existsSync('dist/site.webmanifest')
   ? JSON.parse(await readFile('dist/site.webmanifest', 'utf8'))
   : {};

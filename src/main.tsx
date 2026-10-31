@@ -10,6 +10,8 @@ import '@fontsource/ibm-plex-mono/500.css';
 import './ui/tokens.css';
 import { App } from './App';
 import { disposeEngine } from './state/sessionStore';
+import { startServiceWorker } from './pwa/serviceWorker';
+import { resolveModelStore } from '@stemina/separator';
 
 /**
  * Fonts are bundled rather than loaded from a font CDN. The page is served
@@ -26,6 +28,13 @@ createRoot(container).render(
     <App />
   </StrictMode>,
 );
+
+// Apply a ?model-store= rollback switch on arrival, so it sticks before any load.
+resolveModelStore();
+
+// Offline support and the "new version" prompt (src/sw.ts). After the first
+// render, so registering never competes with the app's own start-up.
+startServiceWorker();
 
 // Release the GPU session rather than leaving it to the tab teardown.
 window.addEventListener('pagehide', () => {

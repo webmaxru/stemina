@@ -165,6 +165,7 @@ export function renderContentPage(page: ContentPage, all: readonly ContentPage[]
 ${jsonLd({ '@context': 'https://schema.org', '@graph': graph })}
 </script>
 ${AGENTPROSE_SCRIPT_TAG}
+<script src="/sw-register.js" defer></script>
 </head>
 <body>
 <header class="top">
