@@ -32,8 +32,8 @@ size/progress/delete.
    Hugging Face publishes for it (`registry.ts`).
 2. Models already in the old folder are adopted, not downloaded: hashed where
    they lie, then moved with `FileSystemHandle.move()` (a rename). This needs
-   `collection.adopt()`, added to offlibrary in 0.2.2 and vendored as a tarball
-   until it is published.
+   `collection.adopt()`, added in offlibrary 0.2.2 (on npm since 2026-11-01;
+   the branch carried a vendored tarball until the release).
 3. The old downloader stays for one release behind a switch
    (`VITE_MODEL_STORE=legacy`, `?model-store=legacy`), and can move a migrated
    model back, so a rollback costs no download (ROLLBACK.md).
