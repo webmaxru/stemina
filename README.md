@@ -52,8 +52,10 @@ makes is fetching the model once, which it then keeps on the device.
   Private File System by [offlibrary](https://github.com/webmaxru/offlibrary):
   checked against the SHA-256 Hugging Face publishes, resumed where an
   interrupted download stopped, downloaded once across tabs, and deletable
-  from the configure screen. Rollback switches for both are in
-  [ROLLBACK.md](ROLLBACK.md).
+  from the configure screen. A new version never reloads the page by
+  itself: Stemina says one is available and applies it when you click
+  Reload or reload the tab, and never during a separation. Rollback switches
+  for both are in [ROLLBACK.md](ROLLBACK.md).
 - **Batch processing with an editable queue.** Add several tracks, reorder or
   remove waiting work, monitor overall progress, and retry a failed file
   without stopping the rest.

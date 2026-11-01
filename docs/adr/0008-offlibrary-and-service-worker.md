@@ -42,6 +42,16 @@ size/progress/delete.
    caches ONNX Runtime's WebAssembly on first use, keeps COOP/COEP on cached
    responses, and never stores the model. Updates wait for the user and never
    interrupt a separation. `VITE_SW=off` / `?sw=off` remove it.
+5. Updates (added after the first release): a new version installs and waits.
+   The page shows "A new version of Stemina is available. Reload" (the
+   refresh-to-update-version pattern: workbox-window `waiting`,
+   `messageSkipWaiting()`, one reload on `controlling`). Reloading the only
+   open tab applies a waiting version too ("update on reload"): the tab tells
+   the worker it is unloading, and the worker answers that navigation with an
+   empty `Refresh: 0` page after `skipWaiting()`, so the refresh is served by
+   the new version. Two tabs, or a new tab next to an old one, never do this.
+   No `skipWaiting()` on install: Stemina loads chunks, the engine worker and
+   ONNX Runtime lazily, and an old page must never find them gone mid-run.
 
 ## Consequences
 

@@ -287,6 +287,12 @@ const GUIDE_SW_REGISTER = `// Registers Stemina's service worker from the guide 
   addEventListener('load', function () {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
   });
+  // Update on reload (src/sw.ts): tell the worker this tab is about to reload
+  // or leave, so a waiting version can take over that navigation.
+  addEventListener('beforeunload', function () {
+    var worker = navigator.serviceWorker.controller;
+    if (worker) worker.postMessage({ type: 'CLIENT_UNLOADING' });
+  });
 })();
 `;
 

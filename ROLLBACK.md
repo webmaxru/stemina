@@ -38,6 +38,11 @@ where the choice came from: `build`, `query`, `localStorage`).
 | One browser          | Open `https://stemina.bpmtech.no/?sw=off`                   | Unregisters, deletes the caches, and remembers it (`stemina:sw` in `localStorage`).                                                                                                                                                                                                        |
 | Undo for one browser | `?sw=on`                                                    |                                                                                                                                                                                                                                                                                            |
 
+The update flow (the "new version" prompt and update on reload) lives inside
+the worker, so `VITE_SW=off` turns it off too. The off-switch worker is itself
+a new version: it activates without waiting (it has nothing a page could
+depend on), so no visitor needs to click Reload for it to take effect.
+
 Turning the worker off loses offline opening only. The model is not in the
 worker's caches (it is in OPFS), so nothing is downloaded again.
 
