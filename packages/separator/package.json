@@ -14,7 +14,7 @@
   "dependencies": {
     "fflate": "^0.8.2",
     "mediabunny": "^1.31.0",
-    "offlibrary": "file:../../vendor/offlibrary-0.2.2.tgz",
+    "offlibrary": "0.2.2",
     "onnxruntime-web": "^1.24.0"
   }
 }
