@@ -5,6 +5,7 @@ import {
   supportLink,
   type SupportLink,
 } from './support';
+import { posthog, isPostHogConfigured } from '../../posthog';
 import styles from './SupportPrompt.module.css';
 
 /** The configured support link, or null when VITE_SUPPORT_URL is unset. */
@@ -74,6 +75,9 @@ export function SupportPrompt({
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => {
+            if (isPostHogConfigured) {
+              posthog.capture('support_prompt_clicked', { provider: link.provider });
+            }
             snoozeSupportPrompt(localStore(), true);
             setVisible(false);
           }}

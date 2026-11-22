@@ -49,3 +49,4 @@ shots/
 
 # Scratch audio for investigating artefacts — stems are tens of MB each
 .test/
+.env
