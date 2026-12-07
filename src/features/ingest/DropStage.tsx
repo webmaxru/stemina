@@ -3,6 +3,7 @@ import { handheldAdvisory } from '@stemina/separator';
 import { useSession } from '../../state/sessionStore';
 import { useQueue } from '../../state/queueStore';
 import { useCapability } from '../../state/capabilityStore';
+import { posthog, isPostHogConfigured } from '../../posthog';
 import { BandLadder } from '../../ui/BandLadder';
 import { SavedSessions } from './SavedSessions';
 import { SAMPLE_TRACK, loadSampleFile } from './sample';
@@ -29,8 +30,12 @@ export function DropStage() {
   const [sampleState, setSampleState] = useState<'idle' | 'loading' | 'failed'>('idle');
 
   const accept = useCallback(
-    (files: FileList | null) => {
-      if (files?.length) void addFiles(files);
+    (files: FileList | null, source: 'drop' | 'file_picker') => {
+      if (!files?.length) return;
+      if (isPostHogConfigured) {
+        posthog.capture('audio_file_selected', { source, file_count: files.length });
+      }
+      void addFiles(files);
     },
     [addFiles],
   );
@@ -45,6 +50,7 @@ export function DropStage() {
     setSampleState('loading');
     try {
       await addFiles([await loadSampleFile()]);
+      if (isPostHogConfigured) posthog.capture('sample_track_selected');
       setSampleState('idle');
     } catch {
       setSampleState('failed');
@@ -97,7 +103,7 @@ export function DropStage() {
               onDrop={(event) => {
                 event.preventDefault();
                 setOver(false);
-                accept(event.dataTransfer.files);
+                accept(event.dataTransfer.files, 'drop');
               }}
             >
               <span className={styles.dropTitle}>Drop a track here—or a batch</span>
@@ -118,7 +124,7 @@ export function DropStage() {
               tabIndex={-1}
               aria-hidden="true"
               onChange={(event) => {
-                accept(event.target.files);
+                accept(event.target.files, 'file_picker');
                 event.target.value = '';
               }}
             />

@@ -14,6 +14,7 @@ import {
   type StemResult,
 } from '@stemina/separator';
 import { useSession } from '../../state/sessionStore';
+import { posthog, isPostHogConfigured } from '../../posthog';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { download } from '../../ui/download';
@@ -96,6 +97,9 @@ export function ExportPanel({ stems }: ExportPanelProps) {
         onProgress: (count) => setJob({ what: 'archive', fraction: count / steps }),
       });
       download(zip, zipFileName(trackName));
+      if (isPostHogConfigured) {
+        posthog.capture('stems_zip_exported', { format, stem_count: stems.length });
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The export failed.');
     } finally {
@@ -158,6 +162,9 @@ export function ExportPanel({ stems }: ExportPanelProps) {
         onProgress: (count) => setJob({ what: 'Ableton Live set', fraction: count / steps }),
       });
       download(ableton, abletonProjectFileName(trackName));
+      if (isPostHogConfigured) {
+        posthog.capture('ableton_project_exported', { format, stem_count: stems.length });
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The Ableton export failed.');
     } finally {
