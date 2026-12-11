@@ -22,7 +22,7 @@
 on your GPU, offline, without uploading your audio.
 
 [![Live · stemina.bpmtech.no](https://img.shields.io/badge/live-stemina.bpmtech.no-ff4d14?style=flat-square)](https://stemina.bpmtech.no)
-[![Your audio never leaves the device](https://img.shields.io/badge/your%20audio-never%20uploaded-1f9d55?style=flat-square)](docs/adr/0010-legal-basis-for-usage-counts.md)
+[![Your audio never leaves the device](https://img.shields.io/badge/your%20audio-never%20uploaded-1f9d55?style=flat-square)](docs/architecture.md)
 [![WebGPU with a WebAssembly fallback](https://img.shields.io/badge/WebGPU-WASM%20fallback-7a5cff?style=flat-square)](docs/adr/0004-cross-origin-isolation.md)
 [![ONNX Runtime Web 1.27](https://img.shields.io/badge/ONNX%20Runtime%20Web-1.27-2b7fd4?style=flat-square)](docs/adr/0001-no-transformers-js.md)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square)](docs/development.md)
@@ -42,13 +42,8 @@ kept on the device.
 
 - **Six stems, not four** — bass, drums, vocals, guitar, piano and everything
   else, from one pass of a BS-RoFormer graph.
-- **Your recordings stay on your device.** Optional cookieless usage counts
-  are off until you tick the box in the footer, because Norwegian law requires
-  consent for them. PostHog EU then receives known page paths, operation
-  categories, settings, counts and measurements through `yes.salnikov.no`,
-  with your IP address and user agent on the requests, never recordings,
-  filenames or track names.
-  [What is sent, and why it needs consent](docs/adr/0010-legal-basis-for-usage-counts.md).
+- **Audio is processed on the device.** Decoding, separation, playback and
+  export all run in the browser tab; the audio is never uploaded.
 - **WebGPU, with a real fallback.** If the adapter is missing or the driver
   refuses, the run continues on WebAssembly instead of failing.
 - **Works offline after the first run, and installs as an app.** A service

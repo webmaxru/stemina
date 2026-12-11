@@ -55,8 +55,8 @@ size/progress/delete.
 
 ## Consequences
 
-- The privacy promise (ADR-0005) is unchanged: the worker only requests files
-  from this origin, and the only cross-origin request is still the model.
+- The worker only requests files from this origin; it adds no cross-origin
+  request of its own.
 - First visit transfers about 1.2 MB more (the precache), in the background
   after the page has loaded. Repeat visits and reloads transfer 0 bytes.
 - `offlibrary` adds about 18 KB gzip, split into the engine worker and a

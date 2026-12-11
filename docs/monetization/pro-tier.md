@@ -76,6 +76,5 @@ Paddle needs a backend to mint keys.
 - It is an honour system. Anyone can patch JavaScript in their own browser.
   For a €24 tool aimed at musicians that is acceptable; do not spend effort on
   obfuscation.
-- Privacy copy must change with it: "The only requests Stemina makes are the
-  model download and, if you activate Pro, a licence check with
-  <platform>."
+- The FAQ and About page must then mention the licence check with
+  <platform> that activation adds.

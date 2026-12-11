@@ -107,11 +107,11 @@
             "license": "https://opensource.org/licenses/MIT",
             "image": "https://stemina.bpmtech.no/og-cover.png",
             "screenshot": "https://stemina.bpmtech.no/og-cover.png",
-            "description": "Stemina splits a music file into six separated stems — bass, drums, other, vocals, guitar and piano — using the BS-RoFormer-SW model run locally through ONNX Runtime Web on WebGPU, with a WebAssembly fallback. There is no server: the audio is decoded, separated and exported on the device, and nothing is uploaded.",
+            "description": "Stemina splits a music file into six separated stems — bass, drums, other, vocals, guitar and piano — using the BS-RoFormer-SW model run locally through ONNX Runtime Web on WebGPU, with a WebAssembly fallback. There is no server: the audio is decoded, separated and exported on the device, and the audio is never uploaded.",
             "featureList": [
               "Separates a track into six stems: bass, drums, other, vocals, guitar, piano",
               "Runs the model on-device with WebGPU, falling back to WebAssembly",
-              "Uploads nothing; audio never leaves the browser",
+              "Audio is never uploaded; it never leaves the browser",
               "Accepts MP3, WAV, FLAC, M4A and OGG input",
               "Exports WAV 16-bit or 32-bit float, every stem as a ZIP, or an Ableton Live project",
               "Multi-track player with per-stem solo, mute and gain",

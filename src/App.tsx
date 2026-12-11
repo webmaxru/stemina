@@ -16,8 +16,7 @@ import { useTheme } from './state/themeStore';
 import { productHuntBadge } from './features/launch/launch';
 import { SUPPORT } from './features/support/SupportPrompt';
 import { PwaStatus } from './pwa/PwaStatus';
-import { bindUsagePreference, usageConfigured } from './posthog';
-import { USAGE_DETAILS_HREF, USAGE_LABEL, USAGE_NOTICE } from './usageNotice';
+import { startUsage } from './posthog';
 import styles from './App.module.css';
 
 const PRODUCT_HUNT = productHuntBadge({
@@ -102,6 +101,8 @@ function AppSurface() {
   const reset = useSession((state) => state.reset);
   const attach = usePlayer((state) => state.attach);
   const detach = usePlayer((state) => state.detach);
+
+  useEffect(() => startUsage(), [pathname]);
 
   useEffect(() => {
     if (phase === 'complete' && sink && stems.length > 0)
@@ -201,20 +202,6 @@ function Footer() {
           </>
         )}
       </p>
-      {usageConfigured && (
-        <>
-          <label className={styles.colophon}>
-            <input type="checkbox" ref={bindUsagePreference} aria-describedby="usage-notice" />{' '}
-            {USAGE_LABEL}
-          </label>
-          <p id="usage-notice" className={styles.usageNotice}>
-            {USAGE_NOTICE}{' '}
-            <a href={USAGE_DETAILS_HREF} target="_blank" rel="noreferrer noopener">
-              Privacy details
-            </a>
-          </p>
-        </>
-      )}
     </footer>
   );
 }

@@ -208,7 +208,7 @@ notes.push(
 /**
  * agentprose (ADR-0007): the guide pages carry exactly one agentprose script,
  * served from this origin out of the pinned devDependency; the app carries
- * none. The optional usage-counts entry is separate (ADR-0010).
+ * none. The optional PostHog entry is separate (ADR-0011).
  * `/agentprose.json` is what the agentprose Cloud crawler reads first, so it
  * must parse and list every guide page with its Markdown.
  */

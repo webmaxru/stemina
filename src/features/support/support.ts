@@ -4,10 +4,10 @@
  *
  * Kept free of React so the rules are testable on their own, like launch.ts.
  *
- * Privacy is the product, so this is a plain link and nothing else: no widget,
- * no third-party script, no pixel. Nothing leaves the page until the visitor
- * clicks it, and the site-wide `Referrer-Policy: no-referrer` means even the
- * click does not tell the provider which page it came from.
+ * This is a plain link and nothing else: no widget, no provider script, no
+ * pixel. The provider receives nothing until the visitor clicks it, and the
+ * site-wide `Referrer-Policy: no-referrer` means even the click does not tell
+ * the provider which page it came from.
  */
 
 export type SupportProvider =

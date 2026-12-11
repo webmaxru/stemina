@@ -307,29 +307,23 @@ describe('App', () => {
     expect(html).toContain('ZFTurbo/Music-Source-Separation-Training');
   });
 
-  it('distinguishes local recordings from optional usage counts', async () => {
+  it('has no privacy section on the About page', async () => {
     window.history.replaceState({}, '', '/about');
     const html = await render();
-    expect(html).toContain('No audio or filenames leave your device.');
-    expect(html).toContain('Usage sharing is off by default.');
-    expect(html).toContain('id="privacy"');
-    expect(html).toContain('IP address and browser user agent');
-    expect(html).toContain('ekomloven §3-15');
+    expect(html).not.toContain('id="privacy"');
+    expect(html).not.toMatch(/privacy|consent/i);
   });
 
-  it('explains usage sharing at the unticked control in configured builds', async () => {
+  it('shows no usage-sharing control or notice in configured builds', async () => {
     vi.stubEnv('VITE_POSTHOG_KEY', 'phc_test');
     vi.stubEnv('VITE_POSTHOG_HOST', 'https://yes.salnikov.no');
     vi.resetModules();
     try {
       const { App: Configured } = await import('../../src/App');
-      await render(Configured);
-      const box = host?.querySelector<HTMLInputElement>('input[aria-describedby="usage-notice"]');
-      const notice = host?.querySelector('#usage-notice');
-      expect(box?.checked).toBe(false);
-      expect(notice?.textContent).toContain('IP address and browser user agent');
-      expect(notice?.textContent).toContain('ekomloven §3-15');
-      expect(notice?.querySelector('a')?.getAttribute('href')).toBe('/about#privacy');
+      const html = await render(Configured);
+      expect(host?.querySelector('footer input[type="checkbox"]')).toBeNull();
+      expect(host?.querySelector('#usage-notice')).toBeNull();
+      expect(html).not.toMatch(/usage sharing|privacy/i);
     } finally {
       vi.unstubAllEnvs();
     }

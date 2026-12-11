@@ -313,7 +313,7 @@ function ogCard() {
 
     <text x="128" y="106" font-family="Saira Condensed" font-weight="600" font-size="72" letter-spacing="1" fill="${BONE}">STEMINA</text>
     <text x="132" y="146" font-family="IBM Plex Sans" font-size="21" fill="${BONE_DIM}">Split any track into six stems — in your browser, on your GPU.</text>
-    <text x="132" y="180" font-family="IBM Plex Mono" font-size="14" letter-spacing="1.6" fill="${LIVE}">NOTHING IS UPLOADED</text>
+    <text x="132" y="180" font-family="IBM Plex Mono" font-size="14" letter-spacing="1.6" fill="${LIVE}">YOUR AUDIO IS NEVER UPLOADED</text>
 
     ${lanes}
   </svg>`;

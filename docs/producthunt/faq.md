@@ -41,5 +41,5 @@ It runs, but a phone GPU is a fraction of a laptop's and throttles when warm. St
 ## Replies to likely critical comments
 
 - _"353 MB is huge for a web app."_ "Fair. That's the model. It downloads once and stays on your device, which is the price of not uploading your audio anywhere."
-- _"Moises/LALAL already do this."_ "They're great. Stemina's difference is that nothing leaves your machine and there's no account or credit system. The trade-off is that your own hardware does the work."
+- _"Moises/LALAL already do this."_ "They're great. Stemina's difference is that your audio never leaves your machine and there's no account or credit system. The trade-off is that your own hardware does the work."
 - _"It's slow."_ "Which browser and GPU? If the strip at the top says WebAssembly, it's running on the CPU. Chrome or Edge with WebGPU is the fast path."

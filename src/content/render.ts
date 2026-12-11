@@ -1,6 +1,5 @@
 import { AGENTPROSE_SCRIPT_TAG, FEED_PATH } from './agentprose';
 import { SITE_ORIGIN, type ContentPage } from './pages';
-import { USAGE_DETAILS_HREF, USAGE_LABEL, USAGE_NOTICE } from '../usageNotice';
 
 function escapeHtml(text: string): string {
   return text
@@ -47,7 +46,6 @@ th{color:var(--bone)}
 .updated{font:400 .8125rem/1.4 'IBM Plex Mono',monospace;color:var(--bone-dim)}
 .foot{margin-top:3rem;padding-top:1.25rem;padding-bottom:2.5rem;border-top:1px solid var(--rule);font-size:.875rem;color:var(--bone-dim)}
 .foot a{color:var(--bone-dim)}
-.usage-notice{max-width:42rem;margin:.5rem 0 1rem;font-size:.8125rem;line-height:1.5}
 `;
 
 function faqBody(page: ContentPage): string {
@@ -76,8 +74,8 @@ function faqBody(page: ContentPage): string {
  * system — saved stems and original recordings included. Ads, if ever wanted,
  * belong on a separate origin; see docs/monetization/adsense.md.
  *
- * Both agentprose and the optional usage-counts entry are served from this
- * origin, never from a CDN (ADR-0007 and ADR-0010).
+ * Both agentprose and the PostHog entry are served from this origin, never
+ * from a CDN (ADR-0007 and ADR-0011).
  */
 export function renderContentPage(page: ContentPage, all: readonly ContentPage[], usageScript?: string): string {
   const url = `${SITE_ORIGIN}${page.path}`;
@@ -184,7 +182,6 @@ ${body}
 </article>
 </main>
 <footer class="foot">
-${usageScript ? `<label><input type="checkbox" data-usage-choice aria-describedby="usage-notice"> ${escapeHtml(USAGE_LABEL)}</label>\n<p id="usage-notice" class="usage-notice">${escapeHtml(USAGE_NOTICE)} <a href="${USAGE_DETAILS_HREF}">Privacy details</a></p>` : ''}
 <p>Stemina · <a href="/">open the app</a> · <a href="/about">about</a> · Made in Norway by <a href="https://www.linkedin.com/in/webmax/" rel="noopener noreferrer">Maxim Salnikov</a></p>
 </footer>
 </body>

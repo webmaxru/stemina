@@ -1,8 +1,7 @@
 # Monetization
 
-Stemina stays free, private and upload-free. Everything here is built so that
-promise does not need a qualifier: with the defaults, the app makes the same
-single network request it always has — the model download — and nothing else.
+Stemina stays free, and audio is never uploaded. None of the levers below sends
+audio anywhere or loads code from another origin.
 
 | Lever                                                                                               | State                                                                          | Where                                                       |
 | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------- |

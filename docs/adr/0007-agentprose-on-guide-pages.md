@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-18
-- **Related:** ADR-0004 (cross-origin isolation), ADR-0005 (no analytics)
+- **Related:** ADR-0004 (cross-origin isolation), [ADR-0011](0011-product-analytics-with-posthog.md) (PostHog)
 
 ## Context
 
@@ -17,10 +17,9 @@ Two existing rules constrain where and how it can run:
 - The guide pages share an origin with the app, so any script on them can read
   the app's origin-private storage: saved stems and original recordings.
   `scripts/check-isolation.mjs` therefore refuses cross-origin scripts there.
-- At the time, ADR-0005 ruled out analytics. [ADR-0009](0009-opt-in-usage-counts.md)
-  later allowed opt-in product measurement, without changing where agentprose runs.
-  [ADR-0010](0010-legal-basis-for-usage-counts.md) lists the Cloud beacon as an
-  open consent question.
+- Product analytics are a separate, same-origin integration
+  ([ADR-0011](0011-product-analytics-with-posthog.md)) and do not change where
+  agentprose runs.
 
 ## Decision
 
@@ -45,7 +44,7 @@ to `agentprose.cloud/v1/collect` with the tool name, outcome, timing, page URL,
 search query (up to 200 characters), result counts and a random per-page-load
 id, never page content and never anything from the app. Both endpoints answer
 with CORS for this origin, so cross-origin isolation (COEP `require-corp`) is
-unaffected. The FAQ says this in plain words.
+unaffected. The FAQ mentions the script and the agentprose.cloud contact.
 
 ## Updates (amended 2026-10-18)
 

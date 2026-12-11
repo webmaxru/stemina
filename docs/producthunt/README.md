@@ -19,14 +19,14 @@ Product Hunt rules quoted here come from Product Hunt's own pages, listed in [So
 
 ## Description (max 260 characters)
 
-> Stemina splits a song into vocals, drums, bass, guitar, piano and other with a transformer model running in your browser on WebGPU (or the CPU). Nothing is uploaded. Mix, slice, and export WAVs, a ZIP or an Ableton Live project. Free.
+> Stemina splits a song into vocals, drums, bass, guitar, piano and other with a transformer model running in your browser on WebGPU (or the CPU). Your audio is never uploaded. Mix, slice, and export WAVs, a ZIP or an Ableton Live project. Free.
 
-(234 characters)
+(243 characters)
 
 ## Topics
 
 PH advises including "only a few that most strongly relate to the product". Pick three or four of:
-**Music**, **Artificial Intelligence**, **Privacy**, **Web App**. Add **Open Source** only once the GitHub repo is public.
+**Music**, **Artificial Intelligence**, **Web App**. Add **Open Source** only once the GitHub repo is public.
 
 ## Pricing tag
 
@@ -79,7 +79,7 @@ PH supports YouTube links only. Record at 1920×1080 in Chrome on a machine with
 | Time    | On screen                                                          | Voice-over / caption                                              |
 | ------- | ------------------------------------------------------------------ | ----------------------------------------------------------------- |
 | 0–4 s   | First screen, cursor over the drop zone                            | "Stemina takes a song apart, in your browser."                    |
-| 4–8 s   | Drop a song (one you have rights to); the configure screen appears | "Drop a track. Nothing is uploaded."                              |
+| 4–8 s   | Drop a song (one you have rights to); the configure screen appears | "Drop a track. It is never uploaded."                             |
 | 8–11 s  | Click _Process queue_; the band ladder lights up                   | "A transformer model runs on your own GPU."                       |
 | 11–18 s | Speed through the run, then the studio appears                     | "Six stems: vocals, drums, bass, guitar, piano, everything else." |
 | 18–28 s | Solo vocals, then drums, then mute vocals for a karaoke mix        | "Solo, mute, rebalance, on one clock."                            |
@@ -90,7 +90,7 @@ PH supports YouTube links only. Record at 1920×1080 in Chrome on a machine with
 
 - `?ref=producthunt` (or `utm_source=producthunt`) shows a dismissible welcome above the drop zone. It mentions the one-time download and offers the sample. Link the PH post's website field to `https://stemina.bpmtech.no/?ref=producthunt`.
 - "Featured on Product Hunt" badge slot: off by default. Once the post exists, set `VITE_PRODUCT_HUNT_URL=https://www.producthunt.com/posts/<slug>` at build time and the footer links to it. For the image badge, download the SVG from your launch dashboard into `public/badges/product-hunt.svg` and set `VITE_PRODUCT_HUNT_BADGE=/badges/product-hunt.svg`. Hotlinking the badge from producthunt.com will not work, because the site is cross-origin isolated (COEP `require-corp`) and the badge host sends no CORP header.
-- Analytics: the site has none, so there are no UTM parameters to pass through. The banner reads `utm_source` directly.
+- UTM parameters: the banner reads `utm_source` directly. PostHog records only known page paths, without query strings (ADR-0011), so UTM values do not reach analytics.
 
 ## Sources
 

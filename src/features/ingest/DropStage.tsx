@@ -156,7 +156,7 @@ export function DropStage() {
               )}
             </div>
 
-            <p className={styles.privacy}>
+            <p className={styles.onDevice}>
               Separation runs entirely on this device. The model is fetched once from Hugging Face
               and cached; your music is only ever read by code running in this tab.
             </p>

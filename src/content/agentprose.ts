@@ -19,10 +19,10 @@ import { SITE_ORIGIN, type ContentPage } from './pages';
  * agentprose.cloud only when an AI agent calls a tool: search goes to
  * /v1/search, and a beacon to /v1/collect carries the tool name, outcome,
  * timing, page URL, search query and result counts — never page content, and
- * never anything from the app. ADR-0010 records the beacon as an open item.
+ * never anything from the app.
  *
- * It is not on the app itself (index.html). See ADR-0007; optional product
- * usage counts are a separate integration (ADR-0010).
+ * It is not on the app itself (index.html). See ADR-0007; PostHog product
+ * analytics are a separate integration (ADR-0011).
  */
 
 /**
@@ -224,8 +224,8 @@ export interface AgentproseIndex {
 /** Tags per guide, for agentprose's taxonomy and related-posts tools. */
 const TAGS: Record<string, string[]> = {
   '/how-to-separate-vocals/': ['vocals', 'acapella', 'karaoke', 'how-to'],
-  '/stem-splitter-online-free/': ['stem splitter', 'stems', 'free', 'privacy'],
-  '/faq/': ['faq', 'privacy', 'browsers', 'formats'],
+  '/stem-splitter-online-free/': ['stem splitter', 'stems', 'free', 'in-browser'],
+  '/faq/': ['faq', 'browsers', 'formats'],
 };
 
 function post(
@@ -300,7 +300,7 @@ export function buildAgentproseIndex(
         home.updated,
         home.updated,
         home.markdown.trim(),
-        ['stem separation', 'webgpu', 'privacy', 'app'],
+        ['stem separation', 'webgpu', 'app'],
         'About',
       ),
     ],

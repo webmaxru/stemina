@@ -57,15 +57,17 @@ describe.each(CONTENT_PAGES.map((page) => [page.path, page] as const))(
       }
     });
 
-    it('offers opt-in and loads the shared local analytics entry only in configured builds', () => {
-      expect(html).not.toContain('data-usage-choice');
+    it('loads the shared local analytics entry only in configured builds, with no control', () => {
+      expect(html).not.toContain('guide-usage.js');
       const configured = renderContentPage(page, CONTENT_PAGES, '/assets/guide-usage.js');
       expect(configured).toContain('type="module" src="/assets/guide-usage.js"');
-      expect(configured).toContain('type="checkbox" data-usage-choice');
-      expect(configured).not.toContain('data-usage-choice checked');
-      expect(configured).toContain('aria-describedby="usage-notice"');
-      expect(configured).toMatch(/<p id="usage-notice"[^>]*>[^<]*ekomloven §3-15/);
-      expect(configured).toContain('href="/about#privacy"');
+      for (const output of [html, configured]) {
+        expect(output).not.toContain('data-usage-choice');
+        expect(output).not.toContain('usage-notice');
+        expect(output).not.toContain('type="checkbox"');
+        expect(output).not.toContain('/about#privacy');
+        expect(output).not.toMatch(/privacy|consent/i);
+      }
     });
 
     it('makes no claim the app cannot back up', () => {

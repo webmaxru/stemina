@@ -45,13 +45,13 @@ export const SITE_ORIGIN = 'https://stemina.bpmtech.no';
 
 const howToSeparateVocals: ContentPage = {
   path: '/how-to-separate-vocals/',
-  title: 'How to Separate Vocals From a Song, Free and Private',
+  title: 'How to Separate Vocals From a Song for Free',
   description:
     'Pull the vocals out of any song in your browser with Stemina: free, no account, and your audio never leaves the device. Steps and tips for a cleaner stem.',
   h1: 'How to separate vocals from a song',
-  lede: 'Stemina splits a track into six stems — vocals, drums, bass, guitar, piano and everything else — on your own computer. Nothing is uploaded, there is no account, and it costs nothing.',
+  lede: 'Stemina splits a track into six stems — vocals, drums, bass, guitar, piano and everything else — on your own computer. Your audio is never uploaded, there is no account, and it costs nothing.',
   published: '2026-10-17',
-  lastmod: '2026-10-17',
+  lastmod: '2026-12-11',
   body: `
 <section>
 <h2>The short version</h2>
@@ -98,7 +98,7 @@ const howToSeparateVocals: ContentPage = {
 
 <section>
 <h2>Is my song uploaded?</h2>
-<p>No. Decoding, separation, playback and export all happen in your browser tab. The app downloads the model from Hugging Face. Optional usage sharing sends counts and timings, never audio or filenames.</p>
+<p>No. Decoding, separation, playback and export all happen in your browser tab. The app downloads the model from Hugging Face.</p>
 </section>
 
 <section>
@@ -119,7 +119,7 @@ const stemSplitter: ContentPage = {
   h1: 'A free stem splitter that runs in your browser',
   lede: 'Most online stem splitters upload your song to a server. Stemina brings the model to your browser instead, so the audio never leaves your computer.',
   published: '2026-10-17',
-  lastmod: '2026-10-17',
+  lastmod: '2026-12-11',
   body: `
 <section>
 <h2>What it does</h2>
@@ -138,11 +138,10 @@ const stemSplitter: ContentPage = {
 <section>
 <h2>How it is different</h2>
 <ul>
-<li><strong>Nothing is uploaded.</strong> There is no server to send audio to. The separation runs in a background thread of your browser tab.</li>
+<li><strong>Your audio is never uploaded.</strong> There is no server to send audio to. The separation runs in a background thread of your browser tab.</li>
 <li><strong>Free, without quotas.</strong> No account, no credits and no daily cap. A single track can be up to 30 minutes long. Stems are written to disk as they are made, but the decoded source stays in memory, so memory grows with length: about 64 MB of source audio for a three-minute song and about 635 MB for thirty minutes.</li>
 <li><strong>Batch processing.</strong> Add several tracks; they run one at a time from an editable queue, and a failed file can be retried without stopping the rest.</li>
 <li><strong>Works offline after the first run.</strong> The model is cached on your device, and finished separations reopen in about a second after a reload.</li>
-<li><strong>No account required.</strong> Cookieless usage counts are off unless you enable them in the footer.</li>
 </ul>
 </section>
 
@@ -193,12 +192,8 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     "No. Decoding, separation, playback and export all happen inside your browser tab. Your audio stays on your device: every finished separation, with a copy of the original file, is saved automatically in your browser's private storage for this site, so you can reopen it later. Remove one with Delete under Stored projects on the start screen, or clear this site's data in your browser settings to remove everything. A run that is interrupted leaves partial files, which are removed automatically after six hours.",
   ),
   faqItem(
-    'What network requests does the app make?',
-    'It downloads the app and model, then keeps them on your device. Usage sharing is off until you tick the box in the footer. When ticked, the app and guides send event names, known page paths, operation outcomes, settings, counts and timings to PostHog EU through yes.salnikov.no; the requests carry your IP address and browser user agent, which PostHog uses to count visitors without cookies. No audio, filenames, typed text, session replay or raw error messages are sent. Norwegian law (ekomloven §3-15) requires your consent for this, so nothing is sent before you tick the box. Untick it to stop sharing. A support link opens its provider in a new tab.',
-  ),
-  faqItem(
     'What is the script on these guide pages?',
-    'The guide pages, not the app, include <a href="https://www.npmjs.com/package/agentprose" rel="noopener noreferrer">agentprose</a>, an open-source script that gives AI assistants in your browser read-only tools to search and quote these guides. It is served from this site, sets no cookies and makes no request when the page loads. Only when an AI agent uses one of its tools does it contact agentprose.cloud. A search sends the query, and every tool call sends a usage report: the tool’s name, whether it worked, how long it took, a short error code, the page address, the search query (up to 200 characters), the number of results or a citation check, any page address the agent passed in, and a random ID for that page load. It never sends your audio or anything from the app.',
+    'The guide pages, not the app, include <a href="https://www.npmjs.com/package/agentprose" rel="noopener noreferrer">agentprose</a>, an open-source script that gives AI assistants in your browser read-only tools to search and quote these guides. It is served from this site. When an AI agent uses one of its tools, it contacts agentprose.cloud.',
   ),
   faqItem(
     'Which stems do I get?',
@@ -256,9 +251,9 @@ const FAQ_ITEMS: readonly FaqItem[] = [
 
 const faq: ContentPage = {
   path: '/faq/',
-  title: 'Stemina FAQ: Free, Private Stem Separation',
+  title: 'Stemina FAQ: Free In-Browser Stem Separation',
   description:
-    'Answers about Stemina, the free in-browser stem splitter: privacy, browsers, speed, the model download, file formats, phones and using the stems.',
+    'Answers about Stemina, the free in-browser stem splitter: browsers, speed, the model download, file formats, phones and using the stems.',
   h1: 'Frequently asked questions',
   lede: 'Everything people ask about Stemina, answered plainly. Short version: it is free, it runs on your device, and your audio is never uploaded.',
   published: '2026-10-17',

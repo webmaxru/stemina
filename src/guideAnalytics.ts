@@ -1,4 +1,3 @@
-import { bindUsagePreference } from './posthog';
+import { startUsage } from './posthog';
 
-const choice = document.querySelector<HTMLInputElement>('input[data-usage-choice]');
-if (choice) bindUsagePreference(choice);
+startUsage();

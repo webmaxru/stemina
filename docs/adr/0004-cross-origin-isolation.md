@@ -68,8 +68,10 @@ decided the hosting platform.
 
 **Third-party embeds become harder.** Any future cross-origin image, font or
 script must send `Cross-Origin-Resource-Policy: cross-origin` or be served from
-our own origin. Stemina has no third-party embeds today, and none are planned —
-ADR-005 rules out analytics, which is the usual reason one appears.
+our own origin. Stemina has no third-party embeds today. Product analytics use
+a bundled, same-origin SDK that posts events to a proxy
+([ADR-0011](0011-product-analytics-with-posthog.md)), so they add no
+cross-origin script.
 
 **Safari needs watching.** `COEP: credentialless` — the usual escape hatch — is
 not supported there. The documented fallback is the one already built: degrade

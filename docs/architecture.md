@@ -134,12 +134,17 @@ ergonomics people expect. The reasoning is in
   against the reference implementation
 - [ADR-0004](adr/0004-cross-origin-isolation.md) — cross-origin isolation, and
   what it costs
-- [ADR-0009](adr/0009-opt-in-usage-counts.md) — opt-in cookieless usage counts; audio stays local (supersedes ADR-0005, superseded by ADR-0010)
-- [ADR-0010](adr/0010-legal-basis-for-usage-counts.md) — usage counts need consent under ekomloven §3-15, so the opt-in stays; open legal items
 - [ADR-0006](adr/0006-opfs-for-model-weights.md) — why the model lives in OPFS
   rather than Cache Storage
 - [ADR-0007](adr/0007-agentprose-on-guide-pages.md) — agentprose on the guide
   pages only, served from this origin
+- [ADR-0008](adr/0008-offlibrary-and-service-worker.md) — offline library and
+  the service worker
+- [ADR-0011](adr/0011-product-analytics-with-posthog.md) — PostHog product
+  analytics through the `yes.salnikov.no` proxy, with a wire allowlist
+
+ADR numbers 0005, 0009 and 0010 are retired; their files were removed when
+ADR-0011 replaced them.
 
 The whole build told as one story — what broke, what measurement reversed, and
 what is still unverified — is in [the build story](build-story.md).

@@ -49,7 +49,7 @@ describe('agentprose script tag', () => {
     },
   );
 
-  it('is not on the app itself (ADR-0005)', () => {
+  it('is not on the app itself (ADR-0007)', () => {
     expect(appShell).not.toMatch(/agentprose/i);
   });
 });

@@ -3,9 +3,6 @@ import { usageKey } from './usageConfig';
 
 const host = import.meta.env.VITE_POSTHOG_HOST?.trim();
 const key = usageKey(import.meta.env.VITE_POSTHOG_KEY, host);
-export const usageConfigured = Boolean(key);
-const preferenceKey = 'stemina:usage-counts';
-const defaultSharing = false;
 let initialized = false;
 let reportedPage: string | null = null;
 
@@ -67,17 +64,6 @@ const routes = new Set([
   '/stem-splitter-online-free/',
 ]);
 
-// Consent is the visitor's own tick, required by ekomloven §3-15 (ADR-0010).
-function sharing(): boolean {
-  if (!usageConfigured || typeof window === 'undefined') return false;
-  try {
-    const stored = window.localStorage.getItem(preferenceKey);
-    return stored === null ? defaultSharing : stored === 'on';
-  } catch {
-    return false;
-  }
-}
-
 function knownPage(): string | null {
   const path = window.location.pathname
     .replace(/\/index\.html$/, '/')
@@ -91,7 +77,6 @@ function beforeSend({ event, uuid, timestamp, properties }: CaptureResult): Capt
   const page = knownPage();
   if (
     !key ||
-    !sharing() ||
     !page ||
     !Object.hasOwn(fields, event) ||
     properties.distinct_id !== '$posthog_cookieless' ||
@@ -132,12 +117,19 @@ export function track<E extends Exclude<EventName, '$pageview'>>(
   event: E,
   properties?: Partial<Record<keyof (typeof fields)[E], string | number | boolean>>,
 ): void {
-  if (initialized && sharing()) posthog.capture(event, properties);
+  if (initialized) posthog.capture(event, properties);
 }
 
-function start(): void {
+/**
+ * Initialises PostHog for a known page and sends one `$pageview` per page.
+ * Does nothing unless the build carries a key and the proxy host. Nothing reads
+ * the retired `stemina:usage-counts` preference any more, so a stored value
+ * has no effect.
+ */
+export function startUsage(): void {
+  if (typeof window === 'undefined') return;
   const page = knownPage();
-  if (!sharing() || !key || !page) return;
+  if (!key || !page) return;
   if (!initialized) {
     posthog.init(key, {
       api_host: host,
@@ -165,28 +157,4 @@ function start(): void {
     reportedPage = page;
     posthog.capture('$pageview');
   }
-}
-
-export function bindUsagePreference(input: HTMLInputElement): () => void {
-  const sync = () => {
-    input.checked = sharing();
-    if (input.checked) start();
-    else reportedPage = null;
-  };
-  const change = () => {
-    try {
-      window.localStorage.setItem(preferenceKey, input.checked ? 'on' : 'off');
-    } catch {
-      input.disabled = true;
-      input.title = 'Usage sharing is unavailable because browser storage is blocked.';
-    }
-    sync();
-  };
-  sync();
-  input.addEventListener('change', change);
-  window.addEventListener('storage', sync);
-  return () => {
-    input.removeEventListener('change', change);
-    window.removeEventListener('storage', sync);
-  };
 }

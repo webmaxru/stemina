@@ -53,7 +53,7 @@ The default remains Hugging Face until a self-hosted directory is configured.
 
 ## Deploy after every change
 
-### Optional PostHog EU analytics
+### PostHog analytics
 
 Set `VITE_POSTHOG_KEY` to the EU project's **public browser token** and
 `VITE_POSTHOG_HOST` to `https://yes.salnikov.no` in the repository's Actions
@@ -63,11 +63,12 @@ proxy does not match, analytics stays disabled. There is no direct-host fallback
 Remove the token and redeploy to disable it site-wide.
 
 In the matching EU project, enable **Settings → Project → Web analytics →
-Enable cookieless tracking** and save. In a fresh browser, check that neither
-the app nor a guide contacts the proxy before opt-in. Enable usage sharing,
-verify a cookieless pageview at the proxy, and confirm the event under Live
-Events in the intended project. A successful proxy HTTP response alone is
-not proof that PostHog stored it. See [what is sent, and why it needs consent](adr/0010-legal-basis-for-usage-counts.md).
+Enable cookieless tracking** and save. In a fresh browser, load `/` and
+`/faq/` and check that each sends one `$pageview` to
+`https://yes.salnikov.no/e/` without any interaction, then confirm the events
+under Live Events in the intended project. A successful proxy HTTP response
+alone is not proof that PostHog stored them. The configuration and the event
+allowlist are in [ADR-0011](adr/0011-product-analytics-with-posthog.md).
 
 ### Release checks
 

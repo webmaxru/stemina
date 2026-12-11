@@ -29,7 +29,7 @@ Featuring on the homepage is a separate editorial decision, based on whether a p
 
 - [ ] Fill in the post from README.md: name, tagline #1, description, topics, Free, thumbnail, the 5 gallery images, the YouTube URL, and the website URL with `?ref=producthunt`.
 - [ ] Add the first comment (draft in README.md).
-- [ ] Line up 2–3 short follow-up comments for during the day, about how the in-browser model works, the privacy angle, and what's next. Post them as replies when they fit, not as a block.
+- [ ] Line up 2–3 short follow-up comments for during the day, about how the in-browser model works, the on-device angle, and what's next. Post them as replies when they fit, not as a block.
 - [ ] Tell your existing audience (newsletter, LinkedIn) the launch date. A heads-up is fine; asking for votes is not.
 - [ ] The night before: clear site data and do one fresh run of the sample in a normal and a private window to confirm the model downloads.
 

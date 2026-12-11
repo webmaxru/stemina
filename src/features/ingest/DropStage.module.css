@@ -128,7 +128,7 @@
   color: var(--bone-dim);
 }
 
-.privacy {
+.onDevice {
   margin-top: var(--s5);
   font-size: var(--text-sm);
   color: var(--bone-faint);

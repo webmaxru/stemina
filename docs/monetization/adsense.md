@@ -47,18 +47,10 @@ are verbatim.
    Ad creatives are third-party frames and images; serving them means dropping
    isolation on the app, which `check-isolation.mjs` exists to prevent.
 
-5. **Opt-in usage counts are not permission to load ad code.**
-   [ADR-0010](../adr/0010-legal-basis-for-usage-counts.md) permits a bundled SDK and
-   explicit events, not remote scripts, frames or advertising trackers.
-
-6. **Consent.** "Partners using our publisher products—Google AdSense … are
-   required to use a consent management platform (CMP) that has been certified
-   by Google and integrates with the IAB's Transparency and Consent Framework
-   (TCF) when serving personalized ads to users in" the EEA and UK (since
-   16 January 2024) and Switzerland (since 31 July 2024).
-   ([Consent management requirements](https://support.google.com/adsense/answer/13554116?hl=en))
-   Norway is in the EEA. A consent banner on an app that tracks nothing is the
-   wrong first impression.
+5. **Product analytics are not permission to load ad code.**
+   [ADR-0011](../adr/0011-product-analytics-with-posthog.md) covers a bundled,
+   same-origin SDK and explicit events, not remote scripts, frames or
+   advertising trackers.
 
 ## The guide pages: not on this origin
 
@@ -97,11 +89,10 @@ read. Link to the app from there. Then:
    ([Ads.txt FAQs](https://support.google.com/adsense/answer/9785052?hl=en)).
    Whether a subdomain serves under the parent domain's approval is
    **unverified**; check the Sites page in AdSense.
-2. Publish a Google-certified CMP message (AdSense → Privacy & messaging) for
-   EEA/UK/Switzerland traffic.
+2. Review Google's current AdSense publisher requirements for every region the
+   guides serve before enabling ads there.
 3. Compare against the support link's results first: three pages with no
-   search history will earn close to nothing, and a consent banner is a poor
-   first impression for a site whose pitch is "nothing leaves your device".
+   search history will earn close to nothing.
 4. The program policies also say "AdSense code may not be placed in
    inappropriate places such as pop-ups, emails or software" — another reason
    the app itself stays out.

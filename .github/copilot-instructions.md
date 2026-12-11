@@ -1187,15 +1187,13 @@ after adding one.
 - `VITE_SUPPORT_URL` switches on the footer "Support Stemina" link and the
   post-separation note (`src/features/support/`). It is a plain link — never
   add a provider widget or script. Host allow-list lives in `support.ts`.
-- PostHog's `cookieless_mode: 'always'` does not enforce visitor consent.
-  Keep the app and guide entries behind the same local opt-in and final wire
-  allowlist (ADR-0010: consent is a legal requirement under ekomloven §3-15,
-  not a voluntary rule). Check real outgoing events; SDK-generated properties
-  can include full URLs even when the caller supplied no properties.
-- The control's wording lives once, in `src/usageNotice.ts`, and is used by the
-  app footer and the guide renderer. Its "Privacy details" link targets
-  `/about#privacy`; About blocks carry `scroll-margin-top`, because without it
-  the sticky rail covers the Privacy heading on arrival.
+- PostHog starts on every load of a known page, with no gate:
+  `startUsage()` in `src/posthog.ts` is called by `App` on each pathname
+  and by the `guideAnalytics` entry on the guides (ADR-0011). Both share the
+  final wire allowlist in `beforeSend`; check real outgoing events, because
+  SDK-generated properties can include full URLs even when the caller supplied
+  none. The retired `stemina:usage-counts` key is deliberately inert: nothing
+  reads, writes or removes it, so old `on`/`off` values change nothing.
 - PostHog filters WebDriver traffic. For a wire check, use a fresh ordinary
   Chromium profile with the browser harness, not a production `opt_out_useragent_filter`
   override. Use a dummy token and intercept requests when testing locally.
