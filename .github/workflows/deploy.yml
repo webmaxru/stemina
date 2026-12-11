@@ -42,6 +42,9 @@ jobs:
           # self-unregistering service worker.
           VITE_MODEL_STORE: ${{ vars.VITE_MODEL_STORE }}
           VITE_SW: ${{ vars.VITE_SW }}
+          # PostHog browser analytics. Unset = PostHog does not start.
+          VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
 
       - name: Check the build is deployable
         run: node scripts/check-isolation.mjs
