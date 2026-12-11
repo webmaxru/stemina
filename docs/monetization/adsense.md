@@ -48,7 +48,7 @@ are verbatim.
    isolation on the app, which `check-isolation.mjs` exists to prevent.
 
 5. **Opt-in usage counts are not permission to load ad code.**
-   [ADR-0009](../adr/0009-opt-in-usage-counts.md) permits a bundled SDK and
+   [ADR-0010](../adr/0010-legal-basis-for-usage-counts.md) permits a bundled SDK and
    explicit events, not remote scripts, frames or advertising trackers.
 
 6. **Consent.** "Partners using our publisher products—Google AdSense … are

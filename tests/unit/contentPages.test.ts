@@ -63,6 +63,9 @@ describe.each(CONTENT_PAGES.map((page) => [page.path, page] as const))(
       expect(configured).toContain('type="module" src="/assets/guide-usage.js"');
       expect(configured).toContain('type="checkbox" data-usage-choice');
       expect(configured).not.toContain('data-usage-choice checked');
+      expect(configured).toContain('aria-describedby="usage-notice"');
+      expect(configured).toMatch(/<p id="usage-notice"[^>]*>[^<]*ekomloven §3-15/);
+      expect(configured).toContain('href="/about#privacy"');
     });
 
     it('makes no claim the app cannot back up', () => {

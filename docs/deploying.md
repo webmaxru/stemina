@@ -67,7 +67,7 @@ Enable cookieless tracking** and save. In a fresh browser, check that neither
 the app nor a guide contacts the proxy before opt-in. Enable usage sharing,
 verify a cookieless pageview at the proxy, and confirm the event under Live
 Events in the intended project. A successful proxy HTTP response alone is
-not proof that PostHog stored it. See [what is sent](adr/0009-opt-in-usage-counts.md).
+not proof that PostHog stored it. See [what is sent, and why it needs consent](adr/0010-legal-basis-for-usage-counts.md).
 
 ### Release checks
 

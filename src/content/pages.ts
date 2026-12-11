@@ -194,11 +194,11 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   ),
   faqItem(
     'What network requests does the app make?',
-    'It downloads the app and model, then keeps them on your device. If you enable usage sharing in the footer, the app and guides send known page paths, operation outcomes, settings, counts and timings to PostHog EU through yes.salnikov.no. No analytics cookies, audio, filenames, typed text, session replay or raw error messages are sent. Uncheck the box to stop sharing. A support link opens its provider in a new tab.',
+    'It downloads the app and model, then keeps them on your device. Usage sharing is off until you tick the box in the footer. When ticked, the app and guides send event names, known page paths, operation outcomes, settings, counts and timings to PostHog EU through yes.salnikov.no; the requests carry your IP address and browser user agent, which PostHog uses to count visitors without cookies. No audio, filenames, typed text, session replay or raw error messages are sent. Norwegian law (ekomloven §3-15) requires your consent for this, so nothing is sent before you tick the box. Untick it to stop sharing. A support link opens its provider in a new tab.',
   ),
   faqItem(
     'What is the script on these guide pages?',
-    'The guide pages, not the app, include <a href="https://www.npmjs.com/package/agentprose" rel="noopener noreferrer">agentprose</a>, an open-source script that gives AI assistants in your browser read-only tools to search and quote these guides. It is served from this site, sets no cookies and makes no request when the page loads. Only when an AI agent uses one of its tools does it contact agentprose.cloud, with the search query and the tool’s name — never your audio, and never anything from the app.',
+    'The guide pages, not the app, include <a href="https://www.npmjs.com/package/agentprose" rel="noopener noreferrer">agentprose</a>, an open-source script that gives AI assistants in your browser read-only tools to search and quote these guides. It is served from this site, sets no cookies and makes no request when the page loads. Only when an AI agent uses one of its tools does it contact agentprose.cloud. A search sends the query, and every tool call sends a usage report: the tool’s name, whether it worked, how long it took, a short error code, the page address, the search query (up to 200 characters), the number of results or a citation check, any page address the agent passed in, and a random ID for that page load. It never sends your audio or anything from the app.',
   ),
   faqItem(
     'Which stems do I get?',
@@ -262,7 +262,7 @@ const faq: ContentPage = {
   h1: 'Frequently asked questions',
   lede: 'Everything people ask about Stemina, answered plainly. Short version: it is free, it runs on your device, and your audio is never uploaded.',
   published: '2026-10-17',
-  lastmod: '2026-10-17',
+  lastmod: '2026-12-11',
   faq: FAQ_ITEMS,
   body: '',
 };

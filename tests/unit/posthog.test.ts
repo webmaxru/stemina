@@ -43,17 +43,27 @@ it('does not contact the direct ingestion host when the proxy is misconfigured',
   unbind();
 });
 
-it('honours Global Privacy Control even with a stored opt-in', async () => {
-  localStorage.setItem('stemina:usage-counts', 'on');
+it('leaves the decision to the visitor when the browser sends DNT or GPC (ADR-0010)', async () => {
   vi.spyOn(window, 'navigator', 'get').mockReturnValue(
-    Object.assign(Object.create(window.navigator), { globalPrivacyControl: true }),
+    Object.assign(Object.create(window.navigator), { globalPrivacyControl: true, doNotTrack: '1' }),
   );
   try {
     const { input, unbind } = await setup(true);
-    expect(input.disabled).toBe(true);
+    expect(input.disabled).toBe(false);
     expect(input.checked).toBe(false);
     expect(sdk.init).not.toHaveBeenCalled();
+    input.click();
+    expect(sdk.init).toHaveBeenCalledTimes(1);
+    expect(sdk.capture).toHaveBeenCalledWith('$pageview');
+    input.click();
+    expect(localStorage.getItem('stemina:usage-counts')).toBe('off');
     unbind();
+    vi.resetModules();
+    vi.clearAllMocks();
+    const again = await setup(true);
+    expect(again.input.checked).toBe(false);
+    expect(sdk.init).not.toHaveBeenCalled();
+    again.unbind();
   } finally {
     vi.restoreAllMocks();
   }

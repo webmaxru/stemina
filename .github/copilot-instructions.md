@@ -583,6 +583,9 @@ hostnames: a 200 alone cannot distinguish the new release from the old one.
 
 Use the workflows' Node 22 for local verification. On Node 26, the support
 prompt tests saw an undefined `localStorage`; they passed unchanged on Node 22.
+Without a version manager, `npm exec --yes --package=node@22 -c '<cmd>'` runs a
+command under Node 22 (`--call` is rejected by current npm). Inside it, call
+Vitest as `node node_modules/vitest/vitest.mjs run …`; a nested `npx` fails.
 
 `Azure/static-web-apps-deploy@v1` accepts **`skip_app_build`** but there is no
 `skip_api_build`; passing one is silently ignored and annotates every run. The
@@ -1186,8 +1189,13 @@ after adding one.
   add a provider widget or script. Host allow-list lives in `support.ts`.
 - PostHog's `cookieless_mode: 'always'` does not enforce visitor consent.
   Keep the app and guide entries behind the same local opt-in and final wire
-  allowlist (ADR-0009). Check real outgoing events; SDK-generated properties
+  allowlist (ADR-0010: consent is a legal requirement under ekomloven §3-15,
+  not a voluntary rule). Check real outgoing events; SDK-generated properties
   can include full URLs even when the caller supplied no properties.
+- The control's wording lives once, in `src/usageNotice.ts`, and is used by the
+  app footer and the guide renderer. Its "Privacy details" link targets
+  `/about#privacy`; About blocks carry `scroll-margin-top`, because without it
+  the sticky rail covers the Privacy heading on arrival.
 - PostHog filters WebDriver traffic. For a wire check, use a fresh ordinary
   Chromium profile with the browser harness, not a production `opt_out_useragent_filter`
   override. Use a dummy token and intercept requests when testing locally.

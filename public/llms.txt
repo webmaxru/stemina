@@ -4,9 +4,11 @@
 
 Stemina is a free, open, single-page web application at <https://stemina.bpmtech.no/>.
 It is not an audio processing service, an API, or an account-based product.
-Usage sharing is optional and off by default. After a visitor enables it in
-the footer, PostHog EU receives known page paths and operation counts and
-measurements through yes.salnikov.no, never audio, filenames or raw errors.
+Usage sharing is optional and off until a visitor ticks the box in the footer,
+because Norwegian law (ekomloven §3-15) requires consent for it. When ticked,
+PostHog EU receives event names, known page paths, operation counts and
+measurements through yes.salnikov.no, with the visitor's IP address and user
+agent on the requests; never audio, filenames or raw errors.
 
 ## What it does
 

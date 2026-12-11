@@ -16,11 +16,13 @@ import { SITE_ORIGIN, type ContentPage } from './pages';
  * copied out of the pinned `agentprose` devDependency at build time, so the
  * exact bytes are fixed by package-lock.json and reviewed like any other
  * dependency. It registers its tools without any network request; it contacts
- * agentprose.cloud only when an AI agent calls a tool (the search query, the
- * tool name and timing — never page content, and never anything from the app).
+ * agentprose.cloud only when an AI agent calls a tool: search goes to
+ * /v1/search, and a beacon to /v1/collect carries the tool name, outcome,
+ * timing, page URL, search query and result counts — never page content, and
+ * never anything from the app. ADR-0010 records the beacon as an open item.
  *
  * It is not on the app itself (index.html). See ADR-0007; optional product
- * usage counts are a separate integration (ADR-0009).
+ * usage counts are a separate integration (ADR-0010).
  */
 
 /**

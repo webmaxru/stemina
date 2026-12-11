@@ -26,14 +26,28 @@ export function AboutPage() {
           </p>
         </section>
 
-        <section className={styles.aboutBlock}>
+        <section id="privacy" className={styles.aboutBlock}>
           <h2 className={`eyebrow ${styles.aboutHeading}`}>Privacy</h2>
           <p className={styles.aboutText}>
             No audio or filenames leave your device. The model is downloaded once and cached here.
-            Usage sharing is off by default. If you enable it in the footer, Stemina sends known
-            page paths, operation outcomes, settings, counts and timings to PostHog EU through
-            yes.salnikov.no. No analytics cookies, session replay, typed text or raw errors are
-            collected. Uncheck the same box to stop sharing.
+            Usage sharing is off by default.
+          </p>
+          <p className={styles.aboutText}>
+            If you tick the box in the footer, Stemina sends event names, known page paths,
+            operation outcomes, settings, counts and timings to PostHog EU through yes.salnikov.no.
+            The requests carry your IP address and browser user agent; PostHog&apos;s cookieless
+            mode combines them with a daily salt to count visitors. No analytics cookies, session
+            replay, typed text or raw errors are collected.
+          </p>
+          <p className={styles.aboutText}>
+            Norwegian law (ekomloven §3-15) requires your consent before information from your
+            device is sent for this purpose, so nothing is sent until you tick the box. Untick the
+            same box to stop sharing. Your choice is kept only in this browser&apos;s storage.
+          </p>
+          <p className={styles.aboutText}>
+            On the guide pages, AI agents can search the guides through agentprose. When an agent
+            does, the search goes to agentprose.cloud with the page address and the query; the FAQ
+            lists exactly what is sent.
           </p>
         </section>
 

@@ -1,6 +1,6 @@
 # ADR-0009: Visitor opt-in for cookieless usage counts
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0010: Consent for usage counts where the law requires it](0010-legal-basis-for-usage-counts.md). The opt-in remains, now for a legal reason; the Do Not Track / Global Privacy Control block was removed. The decision below is historical.
 - **Supersedes:** [ADR-0005](0005-no-analytics.md) for optional product analytics
 
 ## Decision

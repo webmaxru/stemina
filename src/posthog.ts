@@ -67,16 +67,9 @@ const routes = new Set([
   '/stem-splitter-online-free/',
 ]);
 
-function privacySignal(): boolean {
-  return (
-    navigator.doNotTrack === '1' ||
-    ('globalPrivacyControl' in navigator && navigator.globalPrivacyControl === true)
-  );
-}
-
+// Consent is the visitor's own tick, required by ekomloven §3-15 (ADR-0010).
 function sharing(): boolean {
   if (!usageConfigured || typeof window === 'undefined') return false;
-  if (privacySignal()) return false;
   try {
     const stored = window.localStorage.getItem(preferenceKey);
     return stored === null ? defaultSharing : stored === 'on';
@@ -175,10 +168,6 @@ function start(): void {
 }
 
 export function bindUsagePreference(input: HTMLInputElement): () => void {
-  if (privacySignal()) {
-    input.disabled = true;
-    input.title = 'Usage sharing is disabled by your browser privacy settings.';
-  }
   const sync = () => {
     input.checked = sharing();
     if (input.checked) start();

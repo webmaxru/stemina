@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it, beforeAll, afterEach } from 'vitest';
-import { act } from 'react';
+import { describe, expect, it, beforeAll, afterEach, vi } from 'vitest';
+import { act, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryStemSink, diagnostic, type StemId, type StemResult } from '@stemina/separator';
 import { App } from '../../src/App';
@@ -63,7 +63,7 @@ beforeAll(() => {
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-async function render(): Promise<string> {
+async function render(Root: ComponentType = App): Promise<string> {
   host = document.createElement('div');
   document.body.append(host);
   const created = createRoot(host);
@@ -71,7 +71,7 @@ async function render(): Promise<string> {
   // The async form flushes the effects the capability probe schedules, so the
   // assertions see the settled tree rather than its first frame.
   await act(async () => {
-    created.render(<App />);
+    created.render(<Root />);
   });
   return host.innerHTML;
 }
@@ -312,6 +312,27 @@ describe('App', () => {
     const html = await render();
     expect(html).toContain('No audio or filenames leave your device.');
     expect(html).toContain('Usage sharing is off by default.');
+    expect(html).toContain('id="privacy"');
+    expect(html).toContain('IP address and browser user agent');
+    expect(html).toContain('ekomloven §3-15');
+  });
+
+  it('explains usage sharing at the unticked control in configured builds', async () => {
+    vi.stubEnv('VITE_POSTHOG_KEY', 'phc_test');
+    vi.stubEnv('VITE_POSTHOG_HOST', 'https://yes.salnikov.no');
+    vi.resetModules();
+    try {
+      const { App: Configured } = await import('../../src/App');
+      await render(Configured);
+      const box = host?.querySelector<HTMLInputElement>('input[aria-describedby="usage-notice"]');
+      const notice = host?.querySelector('#usage-notice');
+      expect(box?.checked).toBe(false);
+      expect(notice?.textContent).toContain('IP address and browser user agent');
+      expect(notice?.textContent).toContain('ekomloven §3-15');
+      expect(notice?.querySelector('a')?.getAttribute('href')).toBe('/about#privacy');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps the footer focused on navigation and attribution', async () => {
