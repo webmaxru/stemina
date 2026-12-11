@@ -573,18 +573,16 @@ empty file and every restore silently returns `null`.
 - `resample.test.ts` "however the input is chunked" can hit its 5 s timeout
   under a fully parallel run on a busy machine; it passes alone.
 
-### The repo is private; the site is not
+### When Verify and Deploy fail before checkout
 
-`webmaxru/stemina` is private as of 2026-07-29. Static Web Apps serves the built
-artefact, not the repository, so the live site stays publicly reachable — but two
-things change:
+Read the check-run annotations before debugging the build. In December 2026
+GitHub blocked the runners over billing; no build step ran. After the owner
+made the repository public, rerunning both workflows on the same SHA passed.
+Compare the asset names from the Deploy build log with the live HTML on both
+hostnames: a 200 alone cannot distinguish the new release from the old one.
 
-- **Actions minutes are now metered.** Public repos get unlimited; private ones
-  draw on the account's 2,000 free minutes a month. A push costs roughly two and
-  a half minutes across `Verify` and `Deploy`, so the free allowance is a few
-  hundred pushes. Worth knowing before adding a matrix build.
-- **Don't add links to the repo from the app.** Nothing in `src/` or the docs
-  references the repo URL today, and it should stay that way, or visitors get a 404. Attribution in `NOTICE.md` points at the model and the papers, not here.
+Use the workflows' Node 22 for local verification. On Node 26, the support
+prompt tests saw an undefined `localStorage`; they passed unchanged on Node 22.
 
 `Azure/static-web-apps-deploy@v1` accepts **`skip_app_build`** but there is no
 `skip_api_build`; passing one is silently ignored and annotates every run. The
@@ -640,7 +638,7 @@ JavaScript and will see the app's own `<h1>` ("Take the record apart") — the
 searchable terms live in the title, description, JSON-LD `featureList` and the
 noscript prose instead, which is why the headline was left alone.
 
-Do **not** add a repo link. `webmaxru/stemina` is private, so `sameAs` points at
+Do **not** add a repo link. The existing `sameAs` points at
 the owner's GitHub profile only, and that was checked for a 200 before it was
 written down.
 
@@ -1253,9 +1251,8 @@ defines `'wav16' | 'wav32' | 'mp3' | 'flac'` plus a streaming ZIP, and nothing
 else. The README claimed Opus for months; check the type before documenting a
 format.
 
-**The badges are static on purpose.** The repo is private, so any shields.io
-endpoint that queries the GitHub API (stars, CI, licence detection) renders as
-an error for anyone without access. All six are `img.shields.io/badge/…`.
+**The badges are static on purpose.** They also worked when the repository was
+private, without requiring GitHub API access. All six are `img.shields.io/badge/…`.
 
 ### ASCII art in a README: what actually renders
 
