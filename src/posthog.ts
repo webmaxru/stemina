@@ -9,6 +9,7 @@ if (posthogKey && posthogHost) {
   posthog.init(posthogKey, {
     api_host: posthogHost,
     defaults: '2026-08-30',
+    cookieless_mode: 'always',
     capture_exceptions: {
       capture_unhandled_errors: true,
       capture_unhandled_rejections: true,
