@@ -208,12 +208,12 @@ notes.push(
 /**
  * agentprose (ADR-0007): the guide pages carry exactly one agentprose script,
  * served from this origin out of the pinned devDependency; the app carries
- * none, because ADR-0005 promises the model download is its only request.
+ * none. The optional usage-counts entry is separate (ADR-0009).
  * `/agentprose.json` is what the agentprose Cloud crawler reads first, so it
  * must parse and list every guide page with its Markdown.
  */
 if (/agentprose/i.test(html)) {
-  failures.push('index.html mentions agentprose: the app itself must stay script-free (ADR-0005)');
+  failures.push('index.html mentions agentprose: it belongs only on guides (ADR-0007)');
 }
 if (!excluded.includes('/vendor/*')) {
   failures.push('staticwebapp.config.json: /vendor/* is not excluded from the SPA fallback');

@@ -14,7 +14,7 @@ import {
   type StemResult,
 } from '@stemina/separator';
 import { useSession } from '../../state/sessionStore';
-import { posthog, isPostHogConfigured } from '../../posthog';
+import { track as captureUsage } from '../../posthog';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { download } from '../../ui/download';
@@ -66,6 +66,7 @@ export function ExportPanel({ stems }: ExportPanelProps) {
       const blob = await encodeOne(stem, (fraction) => setJob({ what: label, fraction }));
       download(blob, stemFileName(trackName, stem.id, format));
     } catch (cause) {
+      captureUsage('operation_failed', { operation: 'stem_export' });
       setError(cause instanceof Error ? cause.message : 'The export failed.');
     } finally {
       setJob(null);
@@ -97,10 +98,9 @@ export function ExportPanel({ stems }: ExportPanelProps) {
         onProgress: (count) => setJob({ what: 'archive', fraction: count / steps }),
       });
       download(zip, zipFileName(trackName));
-      if (isPostHogConfigured) {
-        posthog.capture('stems_zip_exported', { format, stem_count: stems.length });
-      }
+      captureUsage('stems_zip_exported', { format, stem_count: stems.length });
     } catch (cause) {
+      captureUsage('operation_failed', { operation: 'zip_export' });
       setError(cause instanceof Error ? cause.message : 'The export failed.');
     } finally {
       setJob(null);
@@ -162,10 +162,9 @@ export function ExportPanel({ stems }: ExportPanelProps) {
         onProgress: (count) => setJob({ what: 'Ableton Live set', fraction: count / steps }),
       });
       download(ableton, abletonProjectFileName(trackName));
-      if (isPostHogConfigured) {
-        posthog.capture('ableton_project_exported', { format, stem_count: stems.length });
-      }
+      captureUsage('ableton_project_exported', { format, stem_count: stems.length });
     } catch (cause) {
+      captureUsage('operation_failed', { operation: 'ableton_export' });
       setError(cause instanceof Error ? cause.message : 'The Ableton export failed.');
     } finally {
       setJob(null);

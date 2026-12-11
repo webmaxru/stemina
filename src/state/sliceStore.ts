@@ -18,7 +18,7 @@ import {
 import { ClipPlayer } from '../audio/clipPlayer';
 import { snapRegionToBeats } from '../audio/bpm';
 import { useSession } from './sessionStore';
-import { posthog, isPostHogConfigured } from '../posthog';
+import { track } from '../posthog';
 
 /**
  * The bench.
@@ -424,14 +424,13 @@ export const useSlice = create<SliceState>((set, get) => {
 
         set({ samples: next });
         persist(next);
-        if (isPostHogConfigured) {
-          posthog.capture('sample_cut', {
-            stem: stem.id,
-            duration_ms: Math.round((regionLength(selection) / sampleRate()) * 1000),
-            fade_ms: fadeMs,
-          });
-        }
+        track('sample_cut', {
+          stem: stem.id,
+          duration_ms: Math.round((regionLength(selection) / sampleRate()) * 1000),
+          fade_ms: fadeMs,
+        });
       } catch (cause) {
+        track('operation_failed', { operation: 'cut' });
         set({ error: cause instanceof Error ? cause.message : 'The cut failed.' });
       } finally {
         set({ busy: false });

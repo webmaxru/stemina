@@ -1185,8 +1185,14 @@ after adding one.
 
 - `VITE_SUPPORT_URL` switches on the footer "Support Stemina" link and the
   post-separation note (`src/features/support/`). It is a plain link — never
-  add a provider widget or script; it would be the app's second network
-  request and break ADR-0005's promise. Host allow-list lives in `support.ts`.
+  add a provider widget or script. Host allow-list lives in `support.ts`.
+- PostHog's `cookieless_mode: 'always'` does not enforce visitor consent.
+  Keep the app and guide entries behind the same local opt-in and final wire
+  allowlist (ADR-0009). Check real outgoing events; SDK-generated properties
+  can include full URLs even when the caller supplied no properties.
+- PostHog filters WebDriver traffic. For a wire check, use a fresh ordinary
+  Chromium profile with the browser harness, not a production `opt_out_useragent_filter`
+  override. Use a dummy token and intercept requests when testing locally.
 - The note shows only after a run that finished in this page (`elapsedMs !==
 null`), never on the demo sample or a restored session, and snoozes via one
   `localStorage` timestamp. Test it with `/dev-preview.html`, not a real run.

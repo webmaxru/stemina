@@ -666,6 +666,6 @@ any one model — is the story of Web AI.
 - [ADR-0002](adr/0002-upstream-audio-to-audio.md) — what an upstream `audio-to-audio` task would need
 - [ADR-0003](adr/0003-original-implementation.md) — the originality boundary against the reference implementation
 - [ADR-0004](adr/0004-cross-origin-isolation.md) — cross-origin isolation, and what it costs
-- [ADR-0005](adr/0005-no-analytics.md) — why there is no telemetry at all
+- [ADR-0005](adr/0005-no-analytics.md) — the original no-analytics decision, since superseded by [opt-in usage counts](adr/0009-opt-in-usage-counts.md)
 - [ADR-0006](adr/0006-opfs-for-model-weights.md) — why the model lives in OPFS rather than Cache Storage
 - [`.github/copilot-instructions.md`](../.github/copilot-instructions.md) — every gotcha that cost time

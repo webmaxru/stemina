@@ -22,7 +22,7 @@ import { decodeAudioFile, DecodeError, type DecodedAudio } from '../audio/decode
 import { computePeaks, type PeakData } from '../audio/peaks';
 import { detectBpm as analyzeBpm, type BpmDetection } from '../audio/bpm';
 import { recordDiagnostic, useDiagnostics } from './diagnosticsStore';
-import { posthog, posthogLog, isPostHogConfigured } from '../posthog';
+import { track as captureUsage } from '../posthog';
 
 /**
  * The job: one track, from the moment it is dropped to the moment its stems
@@ -373,6 +373,7 @@ export const useSession = create<SessionState>((set, get) => ({
     } catch (error) {
       if (signal.aborted) return;
       set({ phase: 'failed', failure: describeFailure(error) });
+      captureUsage('operation_failed', { operation: 'decode' });
     }
   },
 
@@ -384,6 +385,7 @@ export const useSession = create<SessionState>((set, get) => ({
     const audio = get().audio;
     if (!audio) {
       set({ bpmStatus: 'failed', bpmError: 'The original audio is no longer available.' });
+      captureUsage('operation_failed', { operation: 'bpm' });
       return null;
     }
 
@@ -399,17 +401,16 @@ export const useSession = create<SessionState>((set, get) => ({
         bpm: bpm.bpm,
         confidence: bpm.confidence,
       });
-      if (isPostHogConfigured) {
-        posthog.capture('bpm_detected', {
-          bpm: Math.round(bpm.bpm),
-          confidence: Math.round(bpm.confidence * 100) / 100,
-        });
-      }
+      captureUsage('bpm_detected', {
+        bpm: Math.round(bpm.bpm),
+        confidence: Math.round(bpm.confidence * 100) / 100,
+      });
       return bpm;
     } catch (error) {
       if (generation !== bpmGeneration) return null;
       const message = error instanceof Error ? error.message : 'BPM detection failed.';
       set({ bpmStatus: 'failed', bpmError: message });
+      captureUsage('operation_failed', { operation: 'bpm' });
       useDiagnostics.getState().note('error', message);
       return null;
     }
@@ -447,15 +448,7 @@ export const useSession = create<SessionState>((set, get) => ({
     carriedNotice = null;
 
     const debug = useDiagnostics.getState().debug;
-    if (isPostHogConfigured) {
-      posthog.capture('separation_started', {
-        selected_stem_count: settings.stems.length,
-        model_precision: settings.dtype,
-        requested_device: settings.device,
-        overlap_percent: Math.round(settings.overlap * 100),
-      });
-    }
-    posthogLog.info('audio separation started', {
+    captureUsage('separation_started', {
       selected_stem_count: settings.stems.length,
       model_precision: settings.dtype,
       requested_device: settings.device,
@@ -546,16 +539,7 @@ export const useSession = create<SessionState>((set, get) => ({
         resultDevice: result.device,
         elapsedMs: result.durationMs,
       });
-      if (isPostHogConfigured) {
-        posthog.capture('separation_completed', {
-          stem_count: result.stems.length,
-          device: result.device,
-          duration_seconds: Math.round(audio.durationSeconds),
-          processing_duration_ms: Math.round(result.durationMs),
-          result_saved: isResultSaved(result.sink),
-        });
-      }
-      posthogLog.info('audio separation completed', {
+      captureUsage('separation_completed', {
         stem_count: result.stems.length,
         device: result.device,
         duration_seconds: Math.round(audio.durationSeconds),
@@ -571,6 +555,7 @@ export const useSession = create<SessionState>((set, get) => ({
         return;
       }
       const failure = describeFailure(error);
+      captureUsage('operation_failed', { operation: 'separation' });
       useDiagnostics.getState().note('error', failure.message);
       set({ phase: 'failed', failure });
     }
@@ -578,9 +563,7 @@ export const useSession = create<SessionState>((set, get) => ({
 
   async retryOn(device) {
     const previous = get().settings.device;
-    if (isPostHogConfigured) {
-      posthog.capture('separation_retried', { from_device: previous, to_device: device });
-    }
+    captureUsage('separation_retried', { from_device: previous, to_device: device });
     useDiagnostics
       .getState()
       .note('warn', `Abandoning the ${previous} attempt and retrying on ${device}`, {
@@ -616,8 +599,7 @@ export const useSession = create<SessionState>((set, get) => ({
 
   cancel() {
     const phase = get().phase;
-    if (isPostHogConfigured) posthog.capture('separation_cancelled', { phase });
-    posthogLog.warn('audio separation cancelled', { phase });
+    captureUsage('separation_cancelled', { phase });
     useDiagnostics.getState().note('info', 'Stopped by the user', {
       phase,
       stage: get().load?.stage ?? null,

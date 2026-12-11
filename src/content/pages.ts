@@ -98,7 +98,7 @@ const howToSeparateVocals: ContentPage = {
 
 <section>
 <h2>Is my song uploaded?</h2>
-<p>No. Decoding, separation, playback and export all happen in your browser tab. The only download the app makes is the model itself, from Hugging Face, once. You can confirm it yourself: open your browser's developer tools, watch the Network tab, and run a separation.</p>
+<p>No. Decoding, separation, playback and export all happen in your browser tab. The app downloads the model from Hugging Face. Optional usage sharing sends counts and timings, never audio or filenames.</p>
 </section>
 
 <section>
@@ -142,7 +142,7 @@ const stemSplitter: ContentPage = {
 <li><strong>Free, without quotas.</strong> No account, no credits and no daily cap. A single track can be up to 30 minutes long. Stems are written to disk as they are made, but the decoded source stays in memory, so memory grows with length: about 64 MB of source audio for a three-minute song and about 635 MB for thirty minutes.</li>
 <li><strong>Batch processing.</strong> Add several tracks; they run one at a time from an editable queue, and a failed file can be retried without stopping the rest.</li>
 <li><strong>Works offline after the first run.</strong> The model is cached on your device, and finished separations reopen in about a second after a reload.</li>
-<li><strong>No accounts, no tracking.</strong> The app ships no analytics of any kind.</li>
+<li><strong>No account required.</strong> Cookieless usage counts are off unless you enable them in the footer.</li>
 </ul>
 </section>
 
@@ -190,11 +190,11 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   ),
   faqItem(
     'Is my audio uploaded anywhere?',
-    "No. Decoding, separation, playback and export all happen inside your browser tab. Nothing leaves your device, but it is kept on it: every finished separation, with a copy of the original file, is saved automatically in your browser's private storage for this site, so you can reopen it later. Remove one with Delete under Stored projects on the start screen, or clear this site's data in your browser settings to remove everything. A run that is interrupted leaves partial files, which are removed automatically after six hours.",
+    "No. Decoding, separation, playback and export all happen inside your browser tab. Your audio stays on your device: every finished separation, with a copy of the original file, is saved automatically in your browser's private storage for this site, so you can reopen it later. Remove one with Delete under Stored projects on the start screen, or clear this site's data in your browser settings to remove everything. A run that is interrupted leaves partial files, which are removed automatically after six hours.",
   ),
   faqItem(
     'What network requests does the app make?',
-    'One: it downloads the separation model from Hugging Face the first time, then keeps it on your device. The app ships no analytics and no third-party scripts. A link you click, such as the support link, opens another site in a new tab like any link.',
+    'It downloads the app and model, then keeps them on your device. If you enable usage sharing in the footer, the app and guides send known page paths, operation outcomes, settings, counts and timings to PostHog EU through yes.salnikov.no. No analytics cookies, audio, filenames, typed text, session replay or raw error messages are sent. Uncheck the box to stop sharing. A support link opens its provider in a new tab.',
   ),
   faqItem(
     'What is the script on these guide pages?',

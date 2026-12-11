@@ -33,7 +33,7 @@ az staticwebapp create -n <name> -g <group> --sku Free
 ```
 
 Then add the deployment token as a repository secret and let
-`.github/workflows/azure-static-web-apps.yml` do the rest. The free tier is
+`.github/workflows/deploy.yml` do the rest. The free tier is
 ample: the app is 31 MB and the 336 MB model comes from Hugging Face's CDN, not
 from the host.
 
@@ -52,6 +52,24 @@ The model host must support HTTPS, CORS, byte ranges, and the exact filenames.
 The default remains Hugging Face until a self-hosted directory is configured.
 
 ## Deploy after every change
+
+### Optional PostHog EU analytics
+
+Set `VITE_POSTHOG_KEY` to the EU project's **public browser token** and
+`VITE_POSTHOG_HOST` to `https://yes.salnikov.no` in the repository's Actions
+**variables**. Never use a personal API key. Both values are build-time
+inputs: rebuild and deploy after changing them. If either is absent or the
+proxy does not match, analytics stays disabled. There is no direct-host fallback.
+Remove the token and redeploy to disable it site-wide.
+
+In the matching EU project, enable **Settings → Project → Web analytics →
+Enable cookieless tracking** and save. In a fresh browser, check that neither
+the app nor a guide contacts the proxy before opt-in. Enable usage sharing,
+verify a cookieless pageview at the proxy, and confirm the event under Live
+Events in the intended project. A successful proxy HTTP response alone is
+not proof that PostHog stored it. See [what is sent](adr/0009-opt-in-usage-counts.md).
+
+### Release checks
 
 Every code or documentation change intended for users must be committed and
 pushed to `main`. The `Verify` and `Deploy` workflows run automatically on

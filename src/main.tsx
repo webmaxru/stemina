@@ -12,7 +12,6 @@ import { App } from './App';
 import { disposeEngine } from './state/sessionStore';
 import { startServiceWorker } from './pwa/serviceWorker';
 import { resolveModelStore } from '@stemina/separator';
-import './posthog';
 
 /**
  * Fonts are bundled rather than loaded from a font CDN. The page is served

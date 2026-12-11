@@ -47,9 +47,9 @@ are verbatim.
    Ad creatives are third-party frames and images; serving them means dropping
    isolation on the app, which `check-isolation.mjs` exists to prevent.
 
-5. **It would make the product's one promise false.** ADR-0005 (no analytics)
-   rests on: "The only network request Stemina makes is fetching the model
-   itself". Ads load scripts, frames and trackers from several origins.
+5. **Opt-in usage counts are not permission to load ad code.**
+   [ADR-0009](../adr/0009-opt-in-usage-counts.md) permits a bundled SDK and
+   explicit events, not remote scripts, frames or advertising trackers.
 
 6. **Consent.** "Partners using our publisher products—Google AdSense … are
    required to use a consent management platform (CMP) that has been certified

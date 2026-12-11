@@ -19,8 +19,8 @@ import { SITE_ORIGIN, type ContentPage } from './pages';
  * agentprose.cloud only when an AI agent calls a tool (the search query, the
  * tool name and timing — never page content, and never anything from the app).
  *
- * It is not on the app itself (index.html): ADR-0005 promises that the app's
- * only network request is the model download. See ADR-0007.
+ * It is not on the app itself (index.html). See ADR-0007; optional product
+ * usage counts are a separate integration (ADR-0009).
  */
 
 /**

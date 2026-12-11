@@ -134,7 +134,7 @@ ergonomics people expect. The reasoning is in
   against the reference implementation
 - [ADR-0004](adr/0004-cross-origin-isolation.md) — cross-origin isolation, and
   what it costs
-- [ADR-0005](adr/0005-no-analytics.md) — why there is no telemetry at all
+- [ADR-0009](adr/0009-opt-in-usage-counts.md) — opt-in cookieless usage counts; audio stays local (supersedes ADR-0005)
 - [ADR-0006](adr/0006-opfs-for-model-weights.md) — why the model lives in OPFS
   rather than Cache Storage
 - [ADR-0007](adr/0007-agentprose-on-guide-pages.md) — agentprose on the guide

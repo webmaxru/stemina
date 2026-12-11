@@ -1,6 +1,6 @@
 # ADR-0005: No analytics, not even cookieless
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0009: Visitor opt-in for cookieless usage counts](0009-opt-in-usage-counts.md). The decision below is historical.
 - **Date:** 2026-07-29
 - **Supersedes:** the "cookieless Application Insights" item in the original plan
 

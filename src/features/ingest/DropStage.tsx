@@ -3,7 +3,7 @@ import { handheldAdvisory } from '@stemina/separator';
 import { useSession } from '../../state/sessionStore';
 import { useQueue } from '../../state/queueStore';
 import { useCapability } from '../../state/capabilityStore';
-import { posthog, isPostHogConfigured } from '../../posthog';
+import { track } from '../../posthog';
 import { BandLadder } from '../../ui/BandLadder';
 import { SavedSessions } from './SavedSessions';
 import { SAMPLE_TRACK, loadSampleFile } from './sample';
@@ -32,9 +32,7 @@ export function DropStage() {
   const accept = useCallback(
     (files: FileList | null, source: 'drop' | 'file_picker') => {
       if (!files?.length) return;
-      if (isPostHogConfigured) {
-        posthog.capture('audio_file_selected', { source, file_count: files.length });
-      }
+      track('audio_file_selected', { source, file_count: files.length });
       void addFiles(files);
     },
     [addFiles],
@@ -50,9 +48,10 @@ export function DropStage() {
     setSampleState('loading');
     try {
       await addFiles([await loadSampleFile()]);
-      if (isPostHogConfigured) posthog.capture('sample_track_selected');
+      track('sample_track_selected');
       setSampleState('idle');
     } catch {
+      track('operation_failed', { operation: 'demo' });
       setSampleState('failed');
     } finally {
       sampleInFlight.current = false;

@@ -13,6 +13,7 @@ import { useSlice, type Sample } from '../../state/sliceStore';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { download } from '../../ui/download';
+import { track as captureUsage } from '../../posthog';
 import { describeStem, STEM_RGB } from '../../ui/stems';
 import { formatDecibels, formatPercent } from '../../ui/format';
 import styles from './SampleBin.module.css';
@@ -59,6 +60,7 @@ export function SampleBin() {
       const blob = await encodeOne(sample, (fraction) => setJob({ what: sample.name, fraction }));
       download(blob, sampleFileName(trackName, sample.name, format));
     } catch (cause) {
+      captureUsage('operation_failed', { operation: 'sample_export' });
       setError(cause instanceof Error ? cause.message : 'That sample could not be saved.');
     } finally {
       setJob(null);
@@ -89,6 +91,7 @@ export function SampleBin() {
       });
       download(zip, `${safeBaseName(trackName)} - samples.zip`);
     } catch (cause) {
+      captureUsage('operation_failed', { operation: 'sample_zip_export' });
       setError(cause instanceof Error ? cause.message : 'The archive could not be built.');
     } finally {
       setJob(null);

@@ -29,9 +29,11 @@ export function AboutPage() {
         <section className={styles.aboutBlock}>
           <h2 className={`eyebrow ${styles.aboutHeading}`}>Privacy</h2>
           <p className={styles.aboutText}>
-            There is no server. Nothing you open is uploaded, and no audio leaves this tab. The only
-            network request Stemina makes is fetching the model itself, once, and caching it on this
-            device.
+            No audio or filenames leave your device. The model is downloaded once and cached here.
+            Usage sharing is off by default. If you enable it in the footer, Stemina sends known
+            page paths, operation outcomes, settings, counts and timings to PostHog EU through
+            yes.salnikov.no. No analytics cookies, session replay, typed text or raw errors are
+            collected. Uncheck the same box to stop sharing.
           </p>
         </section>
 

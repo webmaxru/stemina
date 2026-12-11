@@ -3,8 +3,10 @@
 > Stemina splits a music file into six separated stems — bass, drums, other, vocals, guitar and piano — entirely inside the browser. The separation model runs on the visitor's own GPU through WebGPU, falling back to WebAssembly. There is no backend and no upload: the audio is decoded, separated, played and exported on the device.
 
 Stemina is a free, open, single-page web application at <https://stemina.bpmtech.no/>.
-It is not a service, an API, or an account-based product. Nothing is sent
-anywhere, so there is no privacy policy to read and no data to delete.
+It is not an audio processing service, an API, or an account-based product.
+Usage sharing is optional and off by default. After a visitor enables it in
+the footer, PostHog EU receives known page paths and operation counts and
+measurements through yes.salnikov.no, never audio, filenames or raw errors.
 
 ## What it does
 

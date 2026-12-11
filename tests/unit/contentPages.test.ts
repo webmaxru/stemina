@@ -57,6 +57,14 @@ describe.each(CONTENT_PAGES.map((page) => [page.path, page] as const))(
       }
     });
 
+    it('offers opt-in and loads the shared local analytics entry only in configured builds', () => {
+      expect(html).not.toContain('data-usage-choice');
+      const configured = renderContentPage(page, CONTENT_PAGES, '/assets/guide-usage.js');
+      expect(configured).toContain('type="module" src="/assets/guide-usage.js"');
+      expect(configured).toContain('type="checkbox" data-usage-choice');
+      expect(configured).not.toContain('data-usage-choice checked');
+    });
+
     it('makes no claim the app cannot back up', () => {
       // The app exports WAV only (EXPORT_FORMATS); an earlier noscript block
       // promised MP3 and FLAC.

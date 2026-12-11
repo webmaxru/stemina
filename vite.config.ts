@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { copyFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { CONTENT_PAGES } from './src/content/pages';
 import { renderContentPage } from './src/content/render';
+import { usageKey } from './src/usageConfig';
 import {
   AGENTPROSE_DIR,
   AGENTPROSE_FILES,
@@ -96,13 +97,17 @@ function ortRuntimeAssets(): Plugin {
  * separate origin (docs/monetization/adsense.md).
  */
 function contentPages(): Plugin {
+  let usageEnabled = false;
+  let usageEntry: string | undefined;
   const render = (path: string): string | null => {
     const page = CONTENT_PAGES.find((p) => p.path === path || p.path === `${path}/`);
-    return page ? renderContentPage(page, CONTENT_PAGES) : null;
+    return page ? renderContentPage(page, CONTENT_PAGES, usageEnabled ? '/src/guideAnalytics.ts' : undefined) : null;
   };
   return {
     name: 'stemina:content-pages',
     configResolved(resolved) {
+      const analytics = loadEnv(resolved.mode, resolved.root, 'VITE_POSTHOG_');
+      usageEnabled = Boolean(usageKey(analytics.VITE_POSTHOG_KEY, analytics.VITE_POSTHOG_HOST));
       const env = loadEnv(resolved.mode, resolved.root, 'CONTENT_ADS_');
       const set = Object.keys(env).filter((key) => env[key]?.trim());
       if (set.length > 0) {
@@ -110,6 +115,9 @@ function contentPages(): Plugin {
           `${set.join(', ')} is set, but ads cannot be served on the app's origin: a third-party script there could read saved stems from origin-private storage. Unset it; see docs/monetization/adsense.md.`,
         );
       }
+    },
+    buildStart() {
+      if (usageEnabled) usageEntry = this.emitFile({ type: 'chunk', id: join(process.cwd(), 'src', 'guideAnalytics.ts') });
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -125,7 +133,7 @@ function contentPages(): Plugin {
         this.emitFile({
           type: 'asset',
           fileName: `${page.path.slice(1)}index.html`,
-          source: renderContentPage(page, CONTENT_PAGES),
+          source: renderContentPage(page, CONTENT_PAGES, usageEntry ? `/${this.getFileName(usageEntry)}` : undefined),
         });
       }
     },

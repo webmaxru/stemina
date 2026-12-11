@@ -74,11 +74,10 @@ function faqBody(page: ContentPage): string {
  * system — saved stems and original recordings included. Ads, if ever wanted,
  * belong on a separate origin; see docs/monetization/adsense.md.
  *
- * The one script they do carry is agentprose, served from this origin out of a
- * pinned devDependency, never from a CDN; see src/content/agentprose.ts and
- * ADR-0007.
+ * Both agentprose and the optional usage-counts entry are served from this
+ * origin, never from a CDN (ADR-0007 and ADR-0009).
  */
-export function renderContentPage(page: ContentPage, all: readonly ContentPage[]): string {
+export function renderContentPage(page: ContentPage, all: readonly ContentPage[], usageScript?: string): string {
   const url = `${SITE_ORIGIN}${page.path}`;
   const body = page.faq ? faqBody(page) : page.body;
 
@@ -166,6 +165,7 @@ ${jsonLd({ '@context': 'https://schema.org', '@graph': graph })}
 </script>
 ${AGENTPROSE_SCRIPT_TAG}
 <script src="/sw-register.js" defer></script>
+${usageScript ? `<script type="module" src="${escapeHtml(usageScript)}"></script>` : ''}
 </head>
 <body>
 <header class="top">
@@ -182,6 +182,7 @@ ${body}
 </article>
 </main>
 <footer class="foot">
+${usageScript ? '<label><input type="checkbox" data-usage-choice> Share cookieless usage counts with PostHog EU</label>' : ''}
 <p>Stemina · <a href="/">open the app</a> · <a href="/about">about</a> · Made in Norway by <a href="https://www.linkedin.com/in/webmax/" rel="noopener noreferrer">Maxim Salnikov</a></p>
 </footer>
 </body>

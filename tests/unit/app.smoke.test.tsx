@@ -307,10 +307,11 @@ describe('App', () => {
     expect(html).toContain('ZFTurbo/Music-Source-Separation-Training');
   });
 
-  it('states plainly that nothing is uploaded', async () => {
+  it('distinguishes local recordings from optional usage counts', async () => {
     window.history.replaceState({}, '', '/about');
     const html = await render();
-    expect(html).toContain('There is no server.');
+    expect(html).toContain('No audio or filenames leave your device.');
+    expect(html).toContain('Usage sharing is off by default.');
   });
 
   it('keeps the footer focused on navigation and attribution', async () => {

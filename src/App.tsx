@@ -16,6 +16,7 @@ import { useTheme } from './state/themeStore';
 import { productHuntBadge } from './features/launch/launch';
 import { SUPPORT } from './features/support/SupportPrompt';
 import { PwaStatus } from './pwa/PwaStatus';
+import { bindUsagePreference, usageConfigured } from './posthog';
 import styles from './App.module.css';
 
 const PRODUCT_HUNT = productHuntBadge({
@@ -199,6 +200,11 @@ function Footer() {
           </>
         )}
       </p>
+      {usageConfigured && (
+        <label className={styles.colophon}>
+          <input type="checkbox" ref={bindUsagePreference} /> Share cookieless usage counts with PostHog EU
+        </label>
+      )}
     </footer>
   );
 }

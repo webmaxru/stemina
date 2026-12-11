@@ -19,10 +19,10 @@
 ```
 
 **Every track is a sample pack.** Split one into six stems in a browser tab —
-on your GPU, offline, with nothing uploaded anywhere.
+on your GPU, offline, without uploading your audio.
 
 [![Live · stemina.bpmtech.no](https://img.shields.io/badge/live-stemina.bpmtech.no-ff4d14?style=flat-square)](https://stemina.bpmtech.no)
-[![Your audio never leaves the device](https://img.shields.io/badge/your%20audio-never%20uploaded-1f9d55?style=flat-square)](docs/adr/0005-no-analytics.md)
+[![Your audio never leaves the device](https://img.shields.io/badge/your%20audio-never%20uploaded-1f9d55?style=flat-square)](docs/adr/0009-opt-in-usage-counts.md)
 [![WebGPU with a WebAssembly fallback](https://img.shields.io/badge/WebGPU-WASM%20fallback-7a5cff?style=flat-square)](docs/adr/0004-cross-origin-isolation.md)
 [![ONNX Runtime Web 1.27](https://img.shields.io/badge/ONNX%20Runtime%20Web-1.27-2b7fd4?style=flat-square)](docs/adr/0001-no-transformers-js.md)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square)](docs/development.md)
@@ -35,15 +35,18 @@ on your GPU, offline, with nothing uploaded anywhere.
 The sample you want is usually locked inside a finished record. Stemina runs a
 336 MB source-separation transformer inside the browser tab — on the graphics
 card when there is one, on WebAssembly when there is not — and hands back the
-parts. There is no backend, no account and no upload. The only request it ever
-makes is fetching the model once, which it then keeps on the device.
+parts. There is no account or audio upload. The model is downloaded once and
+kept on the device.
 
 ## Features
 
 - **Six stems, not four** — bass, drums, vocals, guitar, piano and everything
   else, from one pass of a BS-RoFormer graph.
-- **Nothing is uploaded.** No server, no account, no telemetry. Close the tab
-  and the audio is gone with it.
+- **Your recordings stay on your device.** Optional cookieless usage counts
+  are off until you enable them in the footer. PostHog EU then receives known
+  page paths, operation categories, settings, counts and measurements through
+  `yes.salnikov.no`, never recordings, filenames or track names.
+  [What is sent](docs/adr/0009-opt-in-usage-counts.md).
 - **WebGPU, with a real fallback.** If the adapter is missing or the driver
   refuses, the run continues on WebAssembly instead of failing.
 - **Works offline after the first run, and installs as an app.** A service

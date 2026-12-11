@@ -17,7 +17,8 @@ Two existing rules constrain where and how it can run:
 - The guide pages share an origin with the app, so any script on them can read
   the app's origin-private storage: saved stems and original recordings.
   `scripts/check-isolation.mjs` therefore refuses cross-origin scripts there.
-- ADR-0005 promises that the app's only network request is the model download.
+- At the time, ADR-0005 ruled out analytics. [ADR-0009](0009-opt-in-usage-counts.md)
+  later allowed opt-in product measurement, without changing where agentprose runs.
 
 ## Decision
 
