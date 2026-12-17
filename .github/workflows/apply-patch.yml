@@ -1,0 +1,136 @@
+name: Apply patch from issue
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  apply:
+    if: >-
+      github.event.label.name == 'apply-patch' &&
+      github.event.issue.state == 'open' &&
+      github.event.sender.login == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: issue-to-pr-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_PROMPT_DISABLED: "1"
+      GIT_TERMINAL_PROMPT: "0"
+    steps:
+      - name: Apply issue snapshot and open a PR
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tempfile
+
+          def extract(body):
+              lines = body.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+              starts = [i for i, line in enumerate(lines) if line.strip() == "````patch"]
+              if len(starts) != 1:
+                  raise SystemExit("Expected one four-backtick patch block in the issue body.")
+              start = starts[0] + 1
+              end = next((i for i in range(start, len(lines)) if lines[i].strip() == "````"), None)
+              if end is None or end == start:
+                  raise SystemExit("The patch block is empty or has no closing four-backtick fence.")
+              mbox = ("\n".join(lines[start:end]) + "\n").encode()
+              if not mbox.startswith(b"From "):
+                  raise SystemExit("The block must contain git format-patch output, not a plain diff.")
+              return mbox
+
+          def cmd(args, *, capture=False, quiet_failure=False, data=None, cwd=None):
+              result = subprocess.run(args, input=data, cwd=cwd, check=False,
+                                      stdout=subprocess.PIPE if capture else None,
+                                      stderr=subprocess.PIPE if quiet_failure else None)
+              if result.returncode:
+                  raise SystemExit(f"{args[0]} failed (exit {result.returncode}).")
+              return result.stdout
+
+          def main():
+              event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+              repository = event["repository"]
+              issue = event["issue"]
+              repo = repository["full_name"]
+              owner = repository["owner"]["login"]
+              number = int(issue["number"])
+              patch = extract(issue.get("body") or "")
+              digest = hashlib.sha256(patch).hexdigest()[:16]
+              branch = f"patch/issue-{number}-{digest}"
+              gh = ["gh", "api"]
+              endpoint = f"repos/{repo}"
+              base = json.loads(cmd(gh + [endpoint], capture=True))["default_branch"]
+              prior = json.loads(cmd(gh + [f"{endpoint}/pulls", "-X", "GET", "-f", "state=all",
+                                           "-f", f"head={owner}:{branch}"], capture=True))
+              if prior:
+                  print("A PR for these exact patch bytes already exists:", prior[0]["html_url"])
+                  return
+
+              with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+                  path = Path(tmp)
+                  repo_path = path / "repo"
+                  repo_path.mkdir()
+                  patch_path = path / "change.patch"
+                  patch_path.write_bytes(patch)
+                  git = ["git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
+                         "-c", "credential.helper=!gh auth git-credential"]
+
+                  def run(*args, **kw):
+                      return cmd(git + list(args), cwd=repo_path, **kw)
+
+                  run("init", "--quiet", "--template=")
+                  run("remote", "add", "origin", f"https://github.com/{repo}.git")
+                  remote_ref = run("ls-remote", "--heads", "origin", f"refs/heads/{branch}", capture=True)
+                  if remote_ref:
+                      raise SystemExit(f"Branch {branch} already exists without a PR. Inspect it on GitHub; no branch was overwritten.")
+                  run("fetch", "--quiet", "--no-tags", "origin", f"refs/heads/{base}")
+                  run("switch", "-c", branch, "FETCH_HEAD")
+                  run("config", "user.name", "github-actions[bot]")
+                  run("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+                  # Apply as data with hooks disabled. Do not run scripts, actions or tests from the patch.
+                  try:
+                      run("am", "--3way", "--no-gpg-sign", str(patch_path), capture=True, quiet_failure=True)
+                  except SystemExit:
+                      raise SystemExit("Git could not apply the patch to the current default branch. Regenerate it from the current base and re-label the issue.") from None
+                  commits = run("rev-list", "FETCH_HEAD..HEAD", capture=True).splitlines()
+                  if not commits:
+                      raise SystemExit("No commits to publish.")
+                  for commit in commits:
+                      paths = run("diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z",
+                                  commit.decode("ascii"), capture=True).split(b"\0")
+                      if any(p.lower().startswith(b".github/workflows/") or p.lower() == b".github/workflows" for p in paths):
+                          raise SystemExit("This patch changes .github/workflows. Put that change in a separate PR via the GitHub web editor.")
+                  # Fail if the reserved name was taken since ls-remote. Never overwrite an existing ref.
+                  ref = f"refs/heads/{branch}"
+                  run("push", f"--force-with-lease={ref}:", "origin", f"HEAD:{ref}")
+
+              payload = {"title": issue["title"], "head": branch, "base": base,
+                         "body": f"Applied from issue #{number}. Review the diff and checks before merging.\n\nCloses #{number}."}
+              pr = cmd(gh + [f"{endpoint}/pulls", "-X", "POST", "--input", "-", "--jq", ".html_url"],
+                       data=json.dumps(payload).encode(), capture=True).decode().strip()
+              print(pr)
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write(f"Created [pull request]({pr}) from issue #{number}.\n")
+
+          if __name__ == "__main__":
+              main()
+          PY
+      - name: Point to the log on failure
+        if: failure()
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh issue comment --repo "$GITHUB_REPOSITORY" "$ISSUE_NUMBER" --body \
+            "The patch did not become a PR. See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. No changes were merged."
