@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import {
+  AiLayerUnavailableError,
   listSavedSessions,
   openSavedSession,
   deleteSavedSession,
   pruneSavedSessions,
   pipeline,
+  type AiLayerId,
   type AudioToAudioPipeline,
   type Device,
   type LoadProgress,
@@ -22,6 +24,7 @@ import { decodeAudioFile, DecodeError, type DecodedAudio } from '../audio/decode
 import { computePeaks, type PeakData } from '../audio/peaks';
 import { detectBpm as analyzeBpm, type BpmDetection } from '../audio/bpm';
 import { recordDiagnostic, useDiagnostics } from './diagnosticsStore';
+import { useLayer } from './layerStore';
 import { track as captureUsage } from '../posthog';
 
 /**
@@ -127,6 +130,7 @@ const DEFAULT_SETTINGS: RunSettings = {
 let activePipeline: AudioToAudioPipeline | null = null;
 let activeDtype: ModelDtype | null = null;
 let activeDevice: Device | null = null;
+let activeLayer: AiLayerId | null = null;
 let activeDebug = false;
 let controller: AbortController | null = null;
 let bpmGeneration = 0;
@@ -178,6 +182,12 @@ export function isResultSaved(sink: StemSink | null): boolean {
 }
 
 function describeFailure(error: unknown): FailureInfo {
+  if (error instanceof AiLayerUnavailableError) {
+    return {
+      message: error.message,
+      hint: 'Choose ONNX Runtime Web under AI layer to separate this track.',
+    };
+  }
   if (error instanceof DecodeError) {
     return { message: error.message, hint: error.hint };
   }
@@ -448,6 +458,7 @@ export const useSession = create<SessionState>((set, get) => ({
     carriedNotice = null;
 
     const debug = useDiagnostics.getState().debug;
+    const layer = useLayer.getState().choice.id;
     captureUsage('separation_started', {
       selected_stem_count: settings.stems.length,
       model_precision: settings.dtype,
@@ -459,6 +470,7 @@ export const useSession = create<SessionState>((set, get) => ({
       seconds: Math.round(audio.durationSeconds),
       device: settings.device,
       dtype: settings.dtype,
+      layer,
       overlap: settings.overlap,
       stems: settings.stems.join(','),
     });
@@ -472,6 +484,7 @@ export const useSession = create<SessionState>((set, get) => ({
         activePipeline &&
         (activeDtype !== settings.dtype ||
           activeDevice !== settings.device ||
+          activeLayer !== layer ||
           activeDebug !== debug)
       ) {
         await activePipeline.dispose();
@@ -482,6 +495,7 @@ export const useSession = create<SessionState>((set, get) => ({
         const built = await pipeline('audio-to-audio', undefined, {
           device: settings.device,
           dtype: settings.dtype,
+          layer,
           signal,
           debug,
           progress_callback: (load) => {
@@ -503,6 +517,7 @@ export const useSession = create<SessionState>((set, get) => ({
         activePipeline = built;
         activeDtype = settings.dtype;
         activeDevice = settings.device;
+        activeLayer = layer;
         activeDebug = debug;
         set({ loadTimings: built.timings });
       }
@@ -644,6 +659,7 @@ export async function disposeEngine(): Promise<void> {
   activePipeline = null;
   activeDtype = null;
   activeDevice = null;
+  activeLayer = null;
   activeDebug = false;
   await current?.dispose();
 }

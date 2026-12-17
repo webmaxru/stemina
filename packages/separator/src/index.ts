@@ -32,6 +32,30 @@ export {
 } from './registry';
 
 export {
+  AI_LAYER_PARAM,
+  AI_LAYER_STORAGE_KEY,
+  DEFAULT_AI_LAYER,
+  AiLayerUnavailableError,
+  buildDefaultAiLayer,
+  diffusersLayer,
+  getAiLayer,
+  listAiLayers,
+  onnxWebLayer,
+  probeAiLayer,
+  probeDiffusersLayer,
+  rememberAiLayer,
+  resolveAiLayer,
+  type AiLayer,
+  type AiLayerChoice,
+  type AiLayerId,
+  type AiLayerProbe,
+  type AiLayerSource,
+  type AiLayerStatus,
+  type DiffusersLoader,
+  type DiffusersRegistry,
+} from './layers';
+
+export {
   frameCount,
   frequencyBins,
   inputSpecShape,

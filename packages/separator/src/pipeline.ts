@@ -7,6 +7,10 @@ import { resolveModelStore, type ModelStoreKind } from './cache/modelStore';
 import { requestModelPersistence } from './cache/persist';
 import { isOpfsAvailable } from './cache/opfs';
 import { diagnostic, type DiagnosticEntry, type DiagnosticSink } from './diagnostics';
+import { AiLayerUnavailableError } from './layers/errors';
+import { getAiLayer } from './layers/registry';
+import { resolveAiLayer } from './layers/select';
+import type { AiLayerId } from './layers/types';
 import { DEFAULT_MODEL_ID, getModel } from './registry';
 import { runSeparation, type SeparationProgress } from './scheduler';
 import { MemoryStemSink } from './sink/memoryStemSink';
@@ -62,6 +66,15 @@ export interface LoadProgress {
 export interface PipelineOptions {
   readonly device?: Device;
   readonly dtype?: ModelDtype | 'auto';
+  /**
+   * Which AI layer runs the model. Defaults to `resolveAiLayer()` (URL,
+   * localStorage, build).
+   *
+   * Only `onnx-web` can separate. Selecting another layer throws
+   * `AiLayerUnavailableError` carrying that layer's probe, before anything is
+   * downloaded — see ADR-0012 for why diffusers.js cannot host this graph.
+   */
+  readonly layer?: AiLayerId;
   /** Named to match the Transformers.js option of the same purpose. */
   readonly progress_callback?: (progress: LoadProgress) => void;
   readonly onFallback?: (event: SessionFallbackEvent) => void;
@@ -128,6 +141,8 @@ export interface SeparationResult {
 
 export interface AudioToAudioPipeline {
   readonly model: ModelContract;
+  /** The layer that is running the graph. */
+  readonly layer: AiLayerId;
   readonly device: Exclude<Device, 'auto'>;
   readonly dtype: ModelDtype;
   readonly ortVersion: string;
@@ -225,6 +240,34 @@ export async function pipeline(
   const loadStartedAt = performance.now();
   const emit: DiagnosticSink = (entry: DiagnosticEntry) => options.onDiagnostic?.(entry);
 
+  /* The layer decides whether there is anything to load at all. Asked first,
+     because a layer that cannot run the model should cost a sentence rather
+     than a 336 MB download. */
+  const layerChoice = options.layer
+    ? { id: options.layer, source: 'option' as const }
+    : resolveAiLayer();
+  const layer = getAiLayer(layerChoice.id);
+  emit(
+    diagnostic('app', 'info', 'AI layer selected', {
+      layer: layer.id,
+      source: layerChoice.source,
+      separates: layer.separates,
+    }),
+  );
+
+  if (!layer.separates) {
+    const probe = await layer.probe(contract);
+    emit(
+      diagnostic('app', 'error', `${probe.label} cannot run this model`, {
+        layer: probe.id,
+        status: probe.status,
+        device: probe.device,
+        ...probe.detail,
+      }),
+    );
+    throw new AiLayerUnavailableError(probe);
+  }
+
   /* The load's own view of itself, kept on the main thread so it stays true
      while the worker is blocked. */
   let stage: LoadStage = 'probing';
@@ -268,6 +311,7 @@ export async function pipeline(
       modelStoreSource: storeChoice.source,
       storagePersisted: persisted,
       model: contract.id,
+      layer: layer.id,
       device: options.device ?? 'auto',
       dtype: options.dtype ?? 'auto',
       debug: options.debug ?? false,
@@ -408,6 +452,7 @@ export async function pipeline(
 
   return {
     model: contract,
+    layer: layer.id,
     device: ready.device,
     dtype,
     ortVersion: ready.ortVersion,

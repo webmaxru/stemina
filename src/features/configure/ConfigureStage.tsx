@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   BS_ROFORMER_SW_6STEM,
+  getAiLayer,
   type ModelCacheEntry,
   type ModelDtype,
   type StemId,
 } from '@stemina/separator';
 import { useCapability, suggestedDtype } from '../../state/capabilityStore';
+import { useLayer } from '../../state/layerStore';
 import { useSession } from '../../state/sessionStore';
 import { useQueue } from '../../state/queueStore';
 import { Waveform } from '../../audio/Waveform';
@@ -14,6 +16,7 @@ import { Field, FieldGrid, Panel } from '../../ui/Panel';
 import { STEMS, STEM_RGB } from '../../ui/stems';
 import { formatBytes, formatChannels, formatDuration, formatSampleRate } from '../../ui/format';
 import { useOnline } from '../../pwa/useOnline';
+import { LayerPanel } from './LayerPanel';
 import type * as storageApi from './modelStorage';
 import styles from './ConfigureStage.module.css';
 
@@ -49,6 +52,8 @@ export function ConfigureStage() {
   const reset = useSession((state) => state.reset);
   const report = useCapability((state) => state.report);
   const online = useOnline();
+  const layerId = useLayer((state) => state.choice.id);
+  const layer = getAiLayer(layerId);
 
   const [cache, setCache] = useState<readonly ModelCacheEntry[]>([]);
   const [storage, setStorage] = useState<StorageState | null>(null);
@@ -234,6 +239,8 @@ export function ConfigureStage() {
               <p className={styles.truth}>{overlapNote(settings.overlap)}</p>
             </div>
           </Panel>
+
+          <LayerPanel report={report} />
         </div>
       </div>
 
@@ -241,11 +248,15 @@ export function ConfigureStage() {
         <Button
           variant="primary"
           size="lg"
+          disabled={!layer.separates}
           onClick={() => void (queued ? startQueue() : startSession())}
         >
           {queued ? 'Process queue' : 'Separate'}
         </Button>
         <span className={styles.variantNote}>
+          {layer.separates
+            ? null
+            : `${layer.label} cannot run this model. Choose ONNX Runtime Web under AI layer to separate this track. `}
           {cachedFor(settings.dtype)
             ? 'The model is already on this device, so the run starts immediately.'
             : !online
