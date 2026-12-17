@@ -211,6 +211,11 @@ async function main(): Promise<void> {
   });
   if (want.has('queue')) seedQueue('complete');
 
+  // The configure screen with a real decoded track behind it: the one screen
+  // whose controls need a track and nothing else, so it can be looked at
+  // without a GPU or the model.
+  if (want.get('view') === 'configure') useSession.setState({ phase: 'configuring' });
+
   createRoot(document.getElementById('root')!).render(<App />);
 
   // Drive the harness from the query string so a headless screenshot can reach
