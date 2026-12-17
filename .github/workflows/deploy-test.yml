@@ -1,0 +1,81 @@
+name: Deploy test
+
+# A test deployment of a branch, on the same Static Web App as production.
+#
+# Static Web Apps gives every non-production branch its own environment at a
+# stable URL (`<default-host>-<branch>.<region>.azurestaticapps.net`), and a
+# pull request its own temporary one (`<default-host>-<pr>.<region>...`) that
+# disappears when the PR closes. Both use the deployment token that `deploy.yml`
+# already holds, so a test URL needs no second secret and no second app.
+#
+# The Free plan allows three staging environments per app.
+#
+# This workflow exists so a branch can be looked at on a real host, with the
+# cross-origin isolation headers the engine needs, before anything is merged.
+# It deploys exactly what `deploy.yml` deploys: the same build command, the same
+# post-build assertion, the same `dist`. The only difference is the environment
+# the result lands in.
+#
+# The URL appears in the run log ("The app is deployed at …"), in the PR's
+# checks, and in the portal under the app's Environments tab. It cannot be
+# printed here in advance: the region suffix is assigned by Azure.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: deploy-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          # A test environment is for looking at the app, not for collecting
+          # analytics: PostHog stays off unless it is deliberately set here.
+          VITE_AI_LAYER: ${{ vars.VITE_AI_LAYER_TEST }}
+
+      - name: Check the build is deployable
+        run: node scripts/check-isolation.mjs
+
+      - name: Deploy to Azure Static Web Apps (preview environment)
+        id: deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: dist
+          output_location: ''
+          api_location: ''
+          skip_app_build: true
+          # Tells the action which branch is production, so this deployment is
+          # treated as a preview environment rather than a production release.
+          # The input is real (v1 action.yml): without it the action would treat
+          # this branch as production and overwrite the live site.
+          production_branch: main
+          # Lets the action comment the preview URL on the pull request.
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Where it landed
+        if: success()
+        run: |
+          echo "Preview environment: ${{ steps.deploy.outputs.static_web_app_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Open it with the diffusers layer selected: ${{ steps.deploy.outputs.static_web_app_url }}/?ai-layer=diffusers" >> "$GITHUB_STEP_SUMMARY"
