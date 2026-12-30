@@ -47,6 +47,7 @@ it('starts on load with the proxy and cookieless settings and sends a pageview w
   expect(sdk.init.mock.calls[0][0]).toBe('phc_test');
   expect(sdk.init.mock.calls[0][1]).toMatchObject({
     api_host: 'https://yes.salnikov.no',
+    ui_host: 'https://eu.posthog.com',
     cookieless_mode: 'always',
     person_profiles: 'never',
     persistence: 'memory',
@@ -113,6 +114,7 @@ it('rebuilds the final wire event without user text, IDs, private URLs or error 
   const properties = {
     distinct_id: '$posthog_cookieless',
     $cookieless_mode: true,
+    $raw_user_agent: 'Mozilla/5.0 (Test Browser)',
     duration_ms: 500,
     stem: 'private-file.wav',
     filename: 'private-file.wav',
@@ -131,9 +133,25 @@ it('rebuilds the final wire event without user text, IDs, private URLs or error 
     duration_ms: 500,
     $pathname: '/faq/',
     $cookieless_mode: true,
+    distinct_id: '$posthog_cookieless',
+    // Required cookieless hash input: without it PostHog drops the event
+    // (cookieless_missing_user_agent) and nothing is ever ingested.
+    $raw_user_agent: 'Mozilla/5.0 (Test Browser)',
   });
   expect(JSON.stringify(clean)).not.toContain('private-file');
   expect(options.before_send({ ...inputEvent, event: '$exception' })).toBeNull();
+  // No gate on SDK sentinel values: an event whose distinct_id /
+  // $cookieless_mode differ (SDK change) is rebuilt cookieless, not dropped.
+  const noSentinels = options.before_send({
+    ...inputEvent,
+    properties: { duration_ms: 500, stem: 'vocals', $raw_user_agent: 'Mozilla/5.0 (Test Browser)' },
+  });
+  expect(noSentinels?.properties).toMatchObject({
+    distinct_id: '$posthog_cookieless',
+    $cookieless_mode: true,
+    $raw_user_agent: 'Mozilla/5.0 (Test Browser)',
+    stem: 'vocals',
+  });
   history.replaceState(null, '', '/private-file.wav');
   expect(options.before_send(inputEvent)).toBeNull();
 });
