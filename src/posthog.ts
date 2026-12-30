@@ -73,16 +73,20 @@ function knownPage(): string | null {
 
 // Rebuild the final wire envelope. SDK defaults add referrers, full URLs,
 // person properties and identifiers even when the caller supplied none.
+//
+// Do NOT gate on SDK sentinel values (distinct_id / $cookieless_mode): their
+// exact form is an SDK implementation detail, and requiring them silently
+// drops every event if the SDK changes. The rebuilt envelope forces the
+// cookieless sentinel itself, so the wire format stays cookieless either way.
+//
+// $raw_user_agent MUST be preserved: in cookieless mode PostHog computes the
+// anonymous ID server-side from day + user agent + IP + host, and drops the
+// event (ingestion warning cookieless_missing_user_agent) when it is absent.
+// That was the bug behind zero ingested events: this allowlist stripped it.
+// PostHog strips the user agent again before storing the event.
 function beforeSend({ event, uuid, timestamp, properties }: CaptureResult): CaptureResult | null {
   const page = knownPage();
-  if (
-    !key ||
-    !page ||
-    !Object.hasOwn(fields, event) ||
-    properties.distinct_id !== '$posthog_cookieless' ||
-    properties.$cookieless_mode !== true
-  )
-    return null;
+  if (!key || !page || !Object.hasOwn(fields, event)) return null;
   const safe: Record<string, string | number | boolean> = {
     token: key,
     distinct_id: '$posthog_cookieless',
@@ -92,6 +96,16 @@ function beforeSend({ event, uuid, timestamp, properties }: CaptureResult): Capt
     $pathname: page,
     $current_url: `https://stemina.bpmtech.no${page}`,
   };
+  const userAgent: unknown = properties.$raw_user_agent;
+  if (typeof userAgent === 'string' && userAgent) {
+    safe.$raw_user_agent = userAgent.slice(0, 512);
+  } else if (typeof navigator !== 'undefined' && navigator.userAgent) {
+    safe.$raw_user_agent = navigator.userAgent.slice(0, 512);
+  }
+  for (const name of ['$lib', '$lib_version'] as const) {
+    const value: unknown = properties[name];
+    if (typeof value === 'string' && /^[\w.+-]{1,64}$/.test(value)) safe[name] = value;
+  }
   for (const [name, rule] of Object.entries(fields[event as EventName])) {
     const value: unknown = properties[name];
     if (
@@ -133,6 +147,8 @@ export function startUsage(): void {
   if (!initialized) {
     posthog.init(key, {
       api_host: host,
+      // api_host is the yes.salnikov.no reverse proxy; ui_host is the real EU app.
+      ui_host: 'https://eu.posthog.com',
       defaults: '2026-08-30',
       cookieless_mode: 'always',
       person_profiles: 'never',

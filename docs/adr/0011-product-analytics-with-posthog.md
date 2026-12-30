@@ -43,9 +43,15 @@ bundled and served from this origin.
   - `stems_zip_exported`, `ableton_project_exported`
   - `support_prompt_clicked`
   - `operation_failed`
-- **Wire allowlist.** `before_send` rebuilds every event from scratch. It keeps
-  only:
+- **Wire allowlist.** `before_send` rebuilds every event from scratch. It does
+  not gate on SDK sentinel values (`distinct_id` / `$cookieless_mode`); it
+  forces them in the rebuilt envelope, so an SDK change cannot silently drop
+  every event. It keeps only:
   - the token and the cookieless `distinct_id`;
+  - `$raw_user_agent` — **required**: PostHog computes the cookieless
+    anonymous ID from day + user agent + IP + host and drops events without
+    it (`cookieless_missing_user_agent`); stripping it caused zero ingested
+    events (110 dropped) until 2026-12-30. PostHog strips it before storage.
   - `$host` and `$pathname`;
   - a `$current_url` built from the matched route (`/`, `/about`, `/faq/`,
     `/how-to-separate-vocals/` or `/stem-splitter-online-free/`);
@@ -72,7 +78,11 @@ bundled and served from this origin.
   does not show that PostHog stored the event. Check the project's event list.
 - PostHog's cookieless mode requires the project setting
   [cookieless tracking](https://posthog.com/tutorials/cookieless-tracking) to be
-  enabled; that is a dashboard setting and is not visible from this repository.
+  enabled. Verified 2026-12-30 via the API: project 363532 has
+  `cookieless_server_hash_mode: 2` (enabled, same as the working Aurora
+  project), so the zero-event cause was the stripped `$raw_user_agent`, not
+  the project setting. `ui_host` is `https://eu.posthog.com` (the proxy is
+  only `api_host`).
 - `tests/unit/posthog.test.ts` pins the unconfigured and configured start, the
   inert retired key, and the allowlist.
 - `scripts/check-isolation.mjs` still refuses cross-origin scripts on the guide
